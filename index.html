@@ -238,6 +238,7 @@ body.proj .side:not(.closed){width:350px}body.proj .panel:not(.closed){width:420
 <script src="data/rivers.js" onerror="console.warn('rivers.js missing: run fetch_osm.ps1')"></script>
 <script src="data/protected.js" onerror="console.warn('protected.js missing: run fetch_osm.ps1 -Only protected')"></script>
 <script src="data/wecs_dhm.js" onerror="void 0"></script>
+<script src="data/mwi.js" onerror="void 0"></script>
 <script>
 {
 // ---------- Coordinate systems ----------
@@ -757,6 +758,15 @@ const designRow = (fdc, factor = 1) => { const qd = atExc(fdc, parseFloat(FL.exc
     <div class="small">Q${nf(parseFloat(FL.exc) || 40)} at the site ≈ <b>${fq(qd)} m³/s</b> ${parseFloat(T.q) === +qd.toFixed(2)
       ? `<span style="color:var(--ok,#1f9a52)">✓ used as design Q${T.hw && T.ph ? ' (power above)' : '; place both headworks and powerhouse to get the power'}</span>`
       : `<button class="btn" data-useq="${qd.toFixed(3)}">Use as design Q</button>`}</div>`; };
+// Monsoon (June–September) rainfall grid, used as the WECS/DHM monsoon wetness index when the user has no map value
+const MWG = window.MWI_GRID ? (() => { const g = window.MWI_GRID, b = atob(g.b64), v = new Uint16Array(b.length / 2);
+  for (let i = 0; i < v.length; i++) v[i] = b.charCodeAt(2 * i) | (b.charCodeAt(2 * i + 1) << 8); return { ...g, v }; })() : null;
+function mwiAt(lat, lng) {   // mean of the 3 x 3 cells (about 14 km square) around the outlet: reproduces the guideline's Solu Khola value (1,511 vs 1,500 mm)
+  if (!MWG) return null;
+  const { lon0, lat0, d, w, h, v, nodata } = MWG, r0 = Math.floor((lat0 - lat) / d), c0 = Math.floor((lng - lon0) / d); let s = 0, n = 0;
+  for (let r = r0 - 1; r <= r0 + 1; r++) for (let c = c0 - 1; c <= c0 + 1; c++) if (r >= 0 && r < h && c >= 0 && c < w && v[r * w + c] !== nodata) { s += v[r * w + c]; n++; }
+  return n ? s / n : null;
+}
 // WECS/DHM (1990): A whole basin, A3 / A5 basin below 3,000 / 5,000 m (km²), MWI monsoon wetness index (mm)
 const NORMAL_S = { 2: 0, 5: 0.8416, 10: 1.2816, 20: 1.6449, 50: 2.0537, 100: 2.3263 };
 function wecsCalc(W, A, A3, A5, mwi) {
@@ -794,16 +804,20 @@ function flowHTML(c) {
   }
   h += '</details>';
   const W = window.WECS_DHM;
-  h += `<details class="fl"${W && FL.mwi ? ' open' : ''}><summary><b>WECS/DHM 1990 (ungauged)</b></summary>`;
+  h += `<details class="fl"${W ? ' open' : ''}><summary><b>WECS/DHM 1990 (ungauged)</b></summary>`;
   if (!W) h += `<div class="small">Not set up yet. The regression coefficient tables from the WECS/DHM (1990) report have to be added to the site first (file data/wecs_dhm.js). Then this section gives mean monthly flows and the flow-duration curve for any catchment, from its area below 3,000 m and the monsoon wetness index.</div>`;
   else {
-    const mwi = parseFloat(FL.mwi), R = wecsCalc(W, A, (c.area - c.a3) / 1e6, (c.area - c.a5) / 1e6, mwi);
+    const est = c.mwiEst != null ? Math.round(c.mwiEst / 10) * 10 : null, mwi = c.mwiUser ?? est, R = wecsCalc(W, A, (c.area - c.a3) / 1e6, (c.area - c.a5) / 1e6, mwi);
     h += `<div class="small">${esc(W.source || 'WECS/DHM (1990)')}. Basin area ${nf(A, 1)} km² · below 5,000 m ${nf((c.area - c.a5) / 1e6, 1)} km² · below 3,000 m ${nf((c.area - c.a3) / 1e6, 1)} km² (from the elevation model).</div>`;
     const s5 = c.a5 / c.area, s3 = 1 - c.a3 / c.area, warn = t => `<div class="small" style="color:var(--warn)">${t}</div>`;
     if (R.flood) h += `<div class="small" style="margin-top:6px"><b>Flood peaks</b> (instantaneous, from the area below 3,000 m): ${Object.entries(R.flood).map(([t, q]) => `Q${t} ${fq(q)}`).join(' · ')} m³/s</div>`
       + (s3 < .2 ? warn(`Only ${nf(s3 * 100)}% of this basin is below 3,000 m, and the method counts nothing else, so these flood peaks are probably far too low. Use a flood study or other methods for any structure.`) : '');
     if (s5 > .3) h += warn(`${nf(s5 * 100)}% of this basin is above 5,000 m. Some WECS/DHM equations use the whole basin and others only the part below 5,000 m, so for high basins like this the results disagree with each other (the flow-duration curve may not fall steadily). Treat them as very rough and prefer a gauge transfer.`);
-    h += `<div class="inp"><label for="flmwi">Monsoon wetness index at the site (mm): read it from the MWI map (Figure A3 of the Civil Works Guidelines, or the WECS/DHM 1990 report)</label><input type="number" id="flmwi" data-fl="mwi" min="0" value="${esc(FL.mwi)}"></div>`;
+    h += `<div class="inp"><label for="flmwi">Monsoon wetness index (mm)</label><input type="number" id="flmwi" data-mwi min="0" step="10" value="${mwi ?? ''}"></div>
+      <div class="small">${c.mwiUser != null
+        ? `Your value.${est != null ? ` Estimate from rainfall data: ${nf(est)} mm <button class="btn" data-mwiest>Use estimate</button>` : ''}`
+        : est != null ? 'Filled in automatically from June–September rainfall at the outlet (WorldClim 2.1, 1970–2000, averaged over about 14 km around it), standing in for the MWI map (Figure A3 of the guideline). At Solu Khola it gives 1,511 mm against the guideline\'s 1,500. WorldClim reads low in the wettest areas (around Pokhara by about a quarter), so type over it if you have the map value.'
+        : 'Read it from the MWI map (Figure A3 of the Civil Works Guidelines, or the WECS/DHM 1990 report).'}</div>`;
     if (mwi > 0) {
       if (R.monthly) { const v = R.monthly; h += monthTable([['Site', v, true]]); const ok = v.filter(x => x != null); if (ok.length === 12) h += `<div class="small">Mean annual flow ≈ <b>${fq(ok.reduce((s, q) => s + q, 0) / 12)} m³/s</b> · lowest month ${MONTHS[v.indexOf(Math.min(...ok))]}, ${fq(Math.min(...ok))} m³/s</div>`; }
       if (R.fdc) h += `<div class="small">Flow-duration curve (% of time exceeded): ${R.fdc.map(([p, q]) => `Q${p} ${fq(q)}`).join(' · ')} m³/s</div>`
@@ -924,7 +938,7 @@ async function runCatchment(lat, lng, label, snapM = 150) {
           for (const a of cand) if (inPA(a, ln, la)) hit.set(a, (hit.get(a) || 0) + 1); }
         for (const [a, n] of hit) pa.push({ a, pct: Math.max(1, Math.round(100 * n / tot)) }); pa.sort((p, q) => q.pct - p.pct); }
     }
-    T.cat = { label, river, wide: snapM > 150, lat: outlet[0], lng: outlet[1], elev: Math.round(res.outElev), ...res.stats, incomplete: res.touches, rings, up, pa, z: g.z };
+    T.cat = { label, river, wide: snapM > 150, lat: outlet[0], lng: outlet[1], elev: Math.round(res.outElev), ...res.stats, incomplete: res.touches, rings, up, pa, z: g.z, mwiEst: mwiAt(outlet[0], outlet[1]), mwiUser: null };
     if (catPoly) toolLayer.removeLayer(catPoly);
     catPoly = L.polygon(rings, { color: '#0e8a8a', weight: 2, fillColor: '#0e8a8a', fillOpacity: .1, interactive: false }).addTo(toolLayer);
     if (cpM) toolLayer.removeLayer(cpM);
@@ -1259,6 +1273,11 @@ function initProject(r) {
   projInside(r);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && T.mode) setMode(null); });
+document.addEventListener('change', e => {   // monsoon wetness index typed for this catchment (empty = back to the estimate)
+  if (!('mwi' in (e.target.dataset || {})) || !T.cat) return;
+  const v = parseFloat(e.target.value); T.cat.mwiUser = v > 0 ? v : null; renderTool();
+});
+document.addEventListener('click', e => { if (e.target.closest('[data-mwiest]') && T.cat) { T.cat.mwiUser = null; renderTool(); } });
 document.addEventListener('change', e => {   // flow inputs: store, keep for next visit, recompute
   const k = e.target.dataset?.fl; if (!k) return;
   FL[k] = e.target.value; saveFL(); renderTool();

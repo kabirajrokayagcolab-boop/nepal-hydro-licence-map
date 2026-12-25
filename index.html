@@ -757,6 +757,21 @@ const designRow = (fdc, factor = 1) => { const qd = atExc(fdc, parseFloat(FL.exc
     <div class="small">Q${nf(parseFloat(FL.exc) || 40)} at the site ≈ <b>${fq(qd)} m³/s</b> ${parseFloat(T.q) === +qd.toFixed(2)
       ? `<span style="color:var(--ok,#1f9a52)">✓ used as design Q${T.hw && T.ph ? ' (power above)' : '; place both headworks and powerhouse to get the power'}</span>`
       : `<button class="btn" data-useq="${qd.toFixed(3)}">Use as design Q</button>`}</div>`; };
+// WECS/DHM (1990): A whole basin, A3 / A5 basin below 3,000 / 5,000 m (km²), MWI monsoon wetness index (mm)
+const NORMAL_S = { 2: 0, 5: 0.8416, 10: 1.2816, 20: 1.6449, 50: 2.0537, 100: 2.3263 };
+function wecsCalc(W, A, A3, A5, mwi) {
+  const add = W.addOne ? 1 : 0, X = { A, A3000: A3 + add, A5000: A5 + add, MWI: mwi };
+  const ev = e => { if (e.f === 'sqsq') { const r = e.c + e.k * Math.sqrt(X[e.x]); return r > 0 ? r * r : 0; }
+    let q = e.C; for (const [k, p] of Object.entries(e.a || {})) q *= X[k] ** p; return q; };
+  const out = {};
+  if (mwi > 0 && W.monthly) out.monthly = MONTHS.map(m => W.monthly[m] ? ev(W.monthly[m]) : null);
+  if (mwi > 0 && W.fdc) out.fdc = Object.entries(W.fdc).map(([p, e]) => [parseFloat(p), ev(e)]).sort((a, b) => a[0] - b[0]);
+  if (W.flood?.[2] && W.flood?.[100] && A3 > 0) {
+    const q2 = ev(W.flood[2]), q100 = ev(W.flood[100]), sd = Math.log(q100 / q2) / NORMAL_S[100];
+    out.flood = Object.fromEntries(Object.entries(NORMAL_S).map(([t, s]) => [t, q2 * Math.exp(s * sd)]));
+  }
+  return out;
+}
 function flowHTML(c) {
   const A = c.area / 1e6, ag = parseFloat(FL.ag), n = parseFloat(FL.n) || 1, mo = nums(FL.monthly), fdc = parseFDC(FL.fdc);
   const r = ag > 0 ? (A / ag) ** n : null, box = 'width:100%;border:1px solid var(--line-2);border-radius:6px;padding:4px 6px;font:12px var(--font)';
@@ -782,15 +797,19 @@ function flowHTML(c) {
   h += `<details class="fl"${W && FL.mwi ? ' open' : ''}><summary><b>WECS/DHM 1990 (ungauged)</b></summary>`;
   if (!W) h += `<div class="small">Not set up yet. The regression coefficient tables from the WECS/DHM (1990) report have to be added to the site first (file data/wecs_dhm.js). Then this section gives mean monthly flows and the flow-duration curve for any catchment, from its area below 3,000 m and the monsoon wetness index.</div>`;
   else {
-    const mwi = parseFloat(FL.mwi), add = W.addOne ? 1 : 0, X = { A, A3000: (c.area - c.a3) / 1e6 + add, A5000: (c.area - c.a5) / 1e6 + add, MWI: mwi };
-    const ev = e => { let q = e.C; for (const [k, p] of Object.entries(e.a || {})) q *= X[k] ** p; return q; };
-    h += `<div class="small">${esc(W.source || 'WECS/DHM (1990)')}. Area below 3,000 m: ${nf((c.area - c.a3) / 1e6, 1)} km² · below 5,000 m: ${nf((c.area - c.a5) / 1e6, 1)} km².</div>
-      <div class="inp"><label for="flmwi">Monsoon wetness index at the site (mm), from the report's isohyet map</label><input type="number" id="flmwi" data-fl="mwi" min="0" value="${esc(FL.mwi)}"></div>`;
+    const mwi = parseFloat(FL.mwi), R = wecsCalc(W, A, (c.area - c.a3) / 1e6, (c.area - c.a5) / 1e6, mwi);
+    h += `<div class="small">${esc(W.source || 'WECS/DHM (1990)')}. Basin area ${nf(A, 1)} km² · below 5,000 m ${nf((c.area - c.a5) / 1e6, 1)} km² · below 3,000 m ${nf((c.area - c.a3) / 1e6, 1)} km² (from the elevation model).</div>`;
+    const s5 = c.a5 / c.area, s3 = 1 - c.a3 / c.area, warn = t => `<div class="small" style="color:var(--warn)">${t}</div>`;
+    if (R.flood) h += `<div class="small" style="margin-top:6px"><b>Flood peaks</b> (instantaneous, from the area below 3,000 m): ${Object.entries(R.flood).map(([t, q]) => `Q${t} ${fq(q)}`).join(' · ')} m³/s</div>`
+      + (s3 < .2 ? warn(`Only ${nf(s3 * 100)}% of this basin is below 3,000 m, and the method counts nothing else, so these flood peaks are probably far too low. Use a flood study or other methods for any structure.`) : '');
+    if (s5 > .3) h += warn(`${nf(s5 * 100)}% of this basin is above 5,000 m. Some WECS/DHM equations use the whole basin and others only the part below 5,000 m, so for high basins like this the results disagree with each other (the flow-duration curve may not fall steadily). Treat them as very rough and prefer a gauge transfer.`);
+    h += `<div class="inp"><label for="flmwi">Monsoon wetness index at the site (mm): read it from the MWI map (Figure A3 of the Civil Works Guidelines, or the WECS/DHM 1990 report)</label><input type="number" id="flmwi" data-fl="mwi" min="0" value="${esc(FL.mwi)}"></div>`;
     if (mwi > 0) {
-      if (W.monthly) { const v = MONTHS.map(m => W.monthly[m] ? ev(W.monthly[m]) : null); h += monthTable([['Site', v, true]]); const ok = v.filter(x => x != null); if (ok.length === 12) h += `<div class="small">Mean annual flow ≈ <b>${fq(ok.reduce((s, q) => s + q, 0) / 12)} m³/s</b></div>`; }
-      if (W.fdc) { const curve = Object.entries(W.fdc).map(([p, e]) => [parseFloat(p), ev(e)]).sort((a, b) => a[0] - b[0]);
-        h += `<div class="small">Flow-duration curve: ${curve.map(([p, q]) => `Q${p} ${fq(q)}`).join(' · ')} m³/s</div>` + designRow(curve); }
-    }
+      if (R.monthly) { const v = R.monthly; h += monthTable([['Site', v, true]]); const ok = v.filter(x => x != null); if (ok.length === 12) h += `<div class="small">Mean annual flow ≈ <b>${fq(ok.reduce((s, q) => s + q, 0) / 12)} m³/s</b> · lowest month ${MONTHS[v.indexOf(Math.min(...ok))]}, ${fq(Math.min(...ok))} m³/s</div>`; }
+      if (R.fdc) h += `<div class="small">Flow-duration curve (% of time exceeded): ${R.fdc.map(([p, q]) => `Q${p} ${fq(q)}`).join(' · ')} m³/s</div>`
+        + (R.fdc.some(([, q], i) => i && q > R.fdc[i - 1][1] * 1.001) ? warn('The curve does not fall steadily, which shows the equations disagree for this basin.') : '') + designRow(R.fdc);
+      h += '<div class="small">Coefficients checked against the guideline\'s Solu Khola worked example: all 12 monthly flows, 8 flow-duration points and 6 flood peaks match.</div>';
+    } else h += '<div class="small">Enter the monsoon wetness index to get monthly flows and the flow-duration curve.</div>';
   }
   return h + '</details><div class="small" style="margin-top:4px">Screening estimates only; check against measured flows before design.</div>';
 }

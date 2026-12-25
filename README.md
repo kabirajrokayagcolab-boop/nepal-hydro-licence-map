@@ -39,7 +39,11 @@ powershell -ExecutionPolicy Bypass -File serve.ps1         # then open http://12
 - **Project check** (header button, or "Check head and catchment in this licence" in a licence's details):
   - place a tentative headworks (H) and powerhouse (P); points snap to the nearest OSM river within 300 m and can be dragged
   - elevation of each point (editable, to use a surveyed or topo-map value), gross head, straight-line and river distance, river gradient and a river profile traced from the DEM
-  - power estimate P = 9.81 × Q × net head × efficiency from a design discharge you enter (head loss and efficiency adjustable); the tool does not estimate river flow
+  - power estimate P = 9.81 × Q × net head × efficiency from a design discharge you enter (head loss and efficiency adjustable), or one taken from the flow estimate below
+  - river flow at the catchment outlet, two ways:
+    - **area-ratio from a gauging station**: enter a DHM station's catchment area, its 12 mean monthly flows and, optionally, its flow-duration curve; the site gets Q × (A_site / A_station)^n, plus Q at any exceedance (default Q40), with a "Use as design Q" button that fills in the power estimate. Inputs are remembered in that browser
+    - **WECS/DHM (1990)** regional method for ungauged sites: needs the report's coefficient tables in `data/wecs_dhm.js` (empty until filled in; the format is in `data/wecs_dhm.example.js`). The user types the monsoon wetness index from the report's map; area below 3,000 m comes from the catchment
+  - if the elevation model misses the gorge floor and a point on a mapped river drains almost nothing, the catchment outlet is moved to the main flow line up to 700 m away, with a note to check it
   - catchment above the headworks or any clicked point: outline, area, mean elevation, share above 3,000 m and 5,000 m, active licences upstream, protected areas inside; download as GeoJSON/KML, points and results as CSV
   - elevations come from AWS Terrain Tiles (SRTM-based, ~30 m); catchments are computed in the browser (priority-flood routing), first coarsely over ~830 km to find the full extent, then at the finest detail that holds it. Checks: Upper Tamakoshi intake 1,762 km² (published ~1,745 km²); Karnali at Chisapani 45,663 km² (published ~42,900–45,300 km²); Upper Tamakoshi riverbed head 775–789 m (published gross head 822 m, from reservoir level)
 

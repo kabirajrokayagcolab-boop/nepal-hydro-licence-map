@@ -146,6 +146,12 @@ select{height:32px;border:1px solid var(--line-2);border-radius:8px;padding:0 8p
 .tool .busy{color:var(--accent);font-weight:500;margin:8px 0}
 .tool .busy::before{content:"";display:inline-block;width:10px;height:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;margin-right:7px;vertical-align:-1px;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.tool details.fl{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0}
+.tool details.fl summary{cursor:pointer;padding:2px 0}
+.tool details.fl label.small{display:block;margin-top:6px}
+.ft{border-collapse:collapse;font-size:11px;margin:6px 0;font-variant-numeric:tabular-nums}
+.ft th,.ft td{padding:2px 4px;text-align:right;border-bottom:1px solid var(--line)}
+.ft th{color:var(--text-3);font-weight:500}.ft td:first-child{text-align:left;color:var(--text-3)}
 .prof{width:100%;height:auto;display:block;margin:6px 0}
 .upd .day{border-top:1px solid var(--line);padding-top:8px;margin-top:8px;color:var(--text)}
 
@@ -215,6 +221,7 @@ select{height:32px;border:1px solid var(--line-2);border-radius:8px;padding:0 8p
 <script src="data/grid.js" onerror="console.warn('grid.js missing: run fetch_osm.ps1')"></script>
 <script src="data/rivers.js" onerror="console.warn('rivers.js missing: run fetch_osm.ps1')"></script>
 <script src="data/protected.js" onerror="console.warn('protected.js missing: run fetch_osm.ps1 -Only protected')"></script>
+<script src="data/wecs_dhm.js" onerror="void 0"></script>
 <script>
 {
 // ---------- Coordinate systems ----------
@@ -714,6 +721,62 @@ const licAt = (lat, lng) => good.filter(r => !isCancelled(r.cat) && lng >= r.wb[
 
 const T = { hw: null, ph: null, prof: null, cat: null, mode: null, busy: '', err: '', snap: true, q: '', eta: 85, loss: 5, sy: '' };
 const toolLayer = L.layerGroup().addTo(map);
+
+// ---------- River flow at the catchment outlet ----------
+// 1) area-ratio transfer from a gauging station the user enters; 2) WECS/DHM (1990) regional regression, using
+// coefficient tables in data/wecs_dhm.js (not bundled until supplied from the report). Station inputs persist in this browser.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FL = Object.assign({ name: '', ag: '', n: 1, monthly: '', fdc: '', exc: 40, mwi: '' }, (() => { try { return JSON.parse(localStorage.getItem('pc.flow') || '{}'); } catch { return {}; } })());
+const saveFL = () => { try { localStorage.setItem('pc.flow', JSON.stringify(FL)); } catch {} };
+const nums = s => String(s).split(/[\s,;]+/).map(parseFloat).filter(isFinite);
+const parseFDC = s => String(s).split(/\n|;/).map(l => l.trim().split(/[\s:,=%]+/).map(parseFloat)).filter(p => p.length >= 2 && isFinite(p[0]) && isFinite(p[1])).map(p => [p[0], p[1]]).sort((a, b) => a[0] - b[0]);
+const atExc = (fdc, p) => { if (!fdc.length) return null; if (p <= fdc[0][0]) return fdc[0][1];
+  for (let i = 1; i < fdc.length; i++) if (p <= fdc[i][0]) { const [p0, q0] = fdc[i - 1], [p1, q1] = fdc[i]; return q0 + (q1 - q0) * (p - p0) / (p1 - p0); }
+  return fdc[fdc.length - 1][1]; };
+const fq = v => v == null || !isFinite(v) ? '–' : nf(v, v < 10 ? 2 : 1);
+const monthTable = rows => `<div style="overflow-x:auto"><table class="ft"><tr><th></th>${MONTHS.map(m => `<th>${m}</th>`).join('')}</tr>${rows.map(([lab, v, bold]) => `<tr><td>${lab}</td>${v.map(q => `<td>${bold ? `<b>${fq(q)}</b>` : fq(q)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+const designRow = (fdc, factor = 1) => { const qd = atExc(fdc, parseFloat(FL.exc) || 40) * factor;
+  return `<div class="inp" style="margin-top:6px"><label for="flexc">Design flow at exceedance (%)</label><input type="number" id="flexc" data-fl="exc" min="1" max="99" value="${esc(FL.exc)}"></div>
+    <div class="small">Q${nf(parseFloat(FL.exc) || 40)} at the site ≈ <b>${fq(qd)} m³/s</b> ${parseFloat(T.q) === +qd.toFixed(2)
+      ? `<span style="color:var(--ok,#1f9a52)">✓ used as design Q${T.hw && T.ph ? ' (power above)' : '; place both headworks and powerhouse to get the power'}</span>`
+      : `<button class="btn" data-useq="${qd.toFixed(3)}">Use as design Q</button>`}</div>`; };
+function flowHTML(c) {
+  const A = c.area / 1e6, ag = parseFloat(FL.ag), n = parseFloat(FL.n) || 1, mo = nums(FL.monthly), fdc = parseFDC(FL.fdc);
+  const r = ag > 0 ? (A / ag) ** n : null, box = 'width:100%;border:1px solid var(--line-2);border-radius:6px;padding:4px 6px;font:12px var(--font)';
+  let h = `<h4>River flow at the outlet</h4>
+   <details class="fl"${r ? ' open' : ''}><summary><b>Area-ratio from a gauging station</b></summary>
+   <div class="small">Q<sub>site</sub> = Q<sub>gauge</sub> × (A<sub>site</sub> / A<sub>gauge</sub>)<sup>n</sup>. Use a DHM station on the same river, or on a similar river nearby. What you enter is kept in this browser for next time.</div>
+   <div class="inp"><label for="flname">Station</label><input id="flname" data-fl="name" value="${esc(FL.name)}" placeholder="name and number" style="width:150px;height:28px;border:1px solid var(--line-2);border-radius:6px;padding:0 6px"></div>
+   <div class="inp"><label for="flag">Station catchment area (km²)</label><input type="number" id="flag" data-fl="ag" min="0" value="${esc(FL.ag)}"></div>
+   <div class="inp"><label for="fln">Exponent n (1 = simple area ratio)</label><input type="number" id="fln" data-fl="n" step="0.05" min="0" value="${esc(FL.n)}"></div>
+   <label class="small" for="flmo">Station mean monthly flows, January to December (m³/s, 12 numbers)</label>
+   <textarea id="flmo" data-fl="monthly" rows="2" style="${box}" placeholder="e.g. 18 15 14 17 25 70 160 190 140 60 32 22">${esc(FL.monthly)}</textarea>
+   <label class="small" for="flfdc">Station flow-duration curve, optional (one "exceedance-% flow" pair per line)</label>
+   <textarea id="flfdc" data-fl="fdc" rows="3" style="${box}" placeholder="5 210&#10;40 45&#10;65 24&#10;95 12">${esc(FL.fdc)}</textarea>`;
+  if (r) {
+    h += `<div class="small" style="margin-top:6px">Site / station area ${nf(A, 1)} / ${nf(ag, 1)} km² → factor <b>${nf(r, 3)}</b>${r > 2 || r < .5 ? ' <span style="color:var(--warn)">(the areas differ a lot, so the transfer is less reliable)</span>' : ''}</div>`;
+    if (mo.length === 12) { const site = mo.map(q => q * r), mean = site.reduce((s, q) => s + q, 0) / 12, mn = Math.min(...site);
+      h += monthTable([['Station', mo], ['Site', site, true]]) + `<div class="small">Mean annual flow at the site ≈ <b>${fq(mean)} m³/s</b> · lowest month ${MONTHS[site.indexOf(mn)]}, ${fq(mn)} m³/s</div>`; }
+    else if (mo.length) h += `<div class="small" style="color:var(--warn)">${mo.length} monthly values entered; 12 are needed.</div>`;
+    if (fdc.length >= 2) h += designRow(fdc, r);
+  }
+  h += '</details>';
+  const W = window.WECS_DHM;
+  h += `<details class="fl"${W && FL.mwi ? ' open' : ''}><summary><b>WECS/DHM 1990 (ungauged)</b></summary>`;
+  if (!W) h += `<div class="small">Not set up yet. The regression coefficient tables from the WECS/DHM (1990) report have to be added to the site first (file data/wecs_dhm.js). Then this section gives mean monthly flows and the flow-duration curve for any catchment, from its area below 3,000 m and the monsoon wetness index.</div>`;
+  else {
+    const mwi = parseFloat(FL.mwi), X = { A, A3000: (c.area - c.a3) / 1e6 + (W.addOne ? 1 : 0), MWI: mwi };
+    const ev = e => { let q = e.C; for (const [k, p] of Object.entries(e.a || {})) q *= X[k] ** p; return q; };
+    h += `<div class="small">${esc(W.source || 'WECS/DHM (1990)')}. Area below 3,000 m: ${nf((c.area - c.a3) / 1e6, 1)} km².</div>
+      <div class="inp"><label for="flmwi">Monsoon wetness index at the site (mm), from the report's isohyet map</label><input type="number" id="flmwi" data-fl="mwi" min="0" value="${esc(FL.mwi)}"></div>`;
+    if (mwi > 0) {
+      if (W.monthly) { const v = MONTHS.map(m => W.monthly[m] ? ev(W.monthly[m]) : null); h += monthTable([['Site', v, true]]); const ok = v.filter(x => x != null); if (ok.length === 12) h += `<div class="small">Mean annual flow ≈ <b>${fq(ok.reduce((s, q) => s + q, 0) / 12)} m³/s</b></div>`; }
+      if (W.fdc) { const curve = Object.entries(W.fdc).map(([p, e]) => [parseFloat(p), ev(e)]).sort((a, b) => a[0] - b[0]);
+        h += `<div class="small">Flow-duration curve: ${curve.map(([p, q]) => `Q${p} ${fq(q)}`).join(' · ')} m³/s</div>` + designRow(curve); }
+    }
+  }
+  return h + '</details><div class="small" style="margin-top:4px">Screening estimates only; check against measured flows before design.</div>';
+}
 let hwM = null, phM = null, cpM = null, catPoly = null, profLine = null;
 const ptIcon = (cls, t) => L.divIcon({ className: '', html: `<div class="pt ${cls}">${t}</div>`, iconSize: [24, 24], iconAnchor: [12, 12] });
 function setMode(m) {
@@ -768,7 +831,8 @@ async function runProfile() {
   } catch (err) { T.err = err.message; }
   T.busy = ''; renderTool();
 }
-async function runCatchment(lat, lng, label) {
+async function runCatchment(lat, lng, label, snapM = 150) {
+  const lat0 = lat, lng0 = lng;
   let river = '';
   if (T.snap) { const s = snapRiver(lat, lng); if (s) { lat = s.lat; lng = s.lng; river = s.name; } }
   T.err = ''; const job = T.catJob = {};
@@ -776,7 +840,7 @@ async function runCatchment(lat, lng, label) {
     const delineate = async (z, tx0, ty0, nx, ny) => {
       const p = toPx(lat, lng, z), g = await loadGrid(z, tx0, ty0, nx, ny);
       const rowArea = new Float64Array(g.h); for (let y = 0; y < g.h; y++) rowArea[y] = pxSize(fromPx(0, ty0 * 256 + y + .5, z)[0], z) ** 2;
-      const res = await work({ op: 'catch', dem: g.dem, w: g.w, h: g.h, ox: Math.floor(p[0]) - tx0 * 256, oy: Math.floor(p[1]) - ty0 * 256, r: Math.max(1, Math.round(150 / pxSize(lat, z))), rowArea }, [g.dem.buffer]);
+      const res = await work({ op: 'catch', dem: g.dem, w: g.w, h: g.h, ox: Math.floor(p[0]) - tx0 * 256, oy: Math.floor(p[1]) - ty0 * 256, r: Math.max(1, Math.round(snapM / pxSize(lat, z))), rowArea }, [g.dem.buffer]);
       if (T.catJob !== job) throw 'stale';
       if (res.error) throw new Error(res.error);
       return { res, g };
@@ -805,6 +869,8 @@ async function runCatchment(lat, lng, label) {
       if (big && ratio < .85 && ratio > .1) continue;   // below 10%: a smaller stream than the coarse pass picked, keep it
       out = fine; break;
     }
+    // a point on a mapped river that collects almost nothing: the DEM misses the gorge floor here, so search wider for the main flow line
+    if (out.res.stats.area < 1e6 && river && snapM < 700) return runCatchment(lat0, lng0, label, 700);
     const { res, g } = out, P = (x, y) => fromPx(g.tx0 * 256 + x, g.ty0 * 256 + y, g.z);
     const rings = res.rings.map(rg => rg.map(([x, y]) => P(x, y)));
     const outlet = P(res.ox + .5, res.oy + .5);
@@ -821,7 +887,7 @@ async function runCatchment(lat, lng, label) {
           for (const a of cand) if (inPA(a, ln, la)) hit.set(a, (hit.get(a) || 0) + 1); }
         for (const [a, n] of hit) pa.push({ a, pct: Math.max(1, Math.round(100 * n / tot)) }); pa.sort((p, q) => q.pct - p.pct); }
     }
-    T.cat = { label, river, lat: outlet[0], lng: outlet[1], elev: Math.round(res.outElev), ...res.stats, incomplete: res.touches, rings, up, pa, z: g.z };
+    T.cat = { label, river, wide: snapM > 150, lat: outlet[0], lng: outlet[1], elev: Math.round(res.outElev), ...res.stats, incomplete: res.touches, rings, up, pa, z: g.z };
     if (catPoly) toolLayer.removeLayer(catPoly);
     catPoly = L.polygon(rings, { color: '#0e8a8a', weight: 2, fillColor: '#0e8a8a', fillOpacity: .1, interactive: false }).addTo(toolLayer);
     if (cpM) toolLayer.removeLayer(cpM);
@@ -890,11 +956,13 @@ function renderTool() {
       <div><span>Area above 3,000 m</span><b>${nf(100 * c.a3 / c.area)} %</b></div><div><span>Area above 5,000 m</span><b>${nf(100 * c.a5 / c.area)} %</b></div>
       <div><span>Highest point</span><b>${nf(c.max)} m</b></div><div><span>Relief</span><b>${nf(c.max - c.min)} m</b></div></div>
     ${c.incomplete ? '<div class="small" style="color:var(--warn)">The catchment is larger than the area searched, so it is cut off and the area is too small.</div>' : ''}
+    ${c.wide ? '<div class="small" style="color:var(--warn)">The elevation model misses the gorge floor at the clicked point, so the outlet (C on the map) was moved to the main flow line up to 700 m away. Check that C sits on the intended river.</div>' : ''}
     ${c.area < 1e6 ? '<div class="small" style="color:var(--warn)">Almost no water drains to this point, so it is probably not on a stream. Zoom in and click directly on the river.</div>' : ''}
     ${c.area > 3e9 ? '<div class="small">Large basin: outlined from coarser elevation cells, so expect the area to be within about 5–10%.</div>' : ''}
     <div class="small"><b style="color:var(--text)">${c.up.length} active licence${c.up.length === 1 ? '' : 's'} upstream</b> (licence centre inside this catchment)</div>
     ${c.up.length ? `<div class="ov" style="max-height:140px;overflow:auto">${c.up.slice(0, 60).map(o => `<div><span style="color:${COL[o.cat]}">■</span> <a data-go="${esc(o.id)}">${esc(o.name)}</a> <span class="small">· ${esc(o.cat)} · ${esc(o.mw)} MW</span></div>`).join('')}${c.up.length > 60 ? `<div class="small">and ${c.up.length - 60} more</div>` : ''}</div>` : ''}
     ${PA.length ? `<div class="small" style="margin-top:4px">Protected areas in the catchment: ${c.pa.length ? c.pa.map(({ a, pct }) => `${esc(a.label)} (≈ ${pct}%)`).join(', ') : 'none mapped'} <i>(OpenStreetMap, unofficial)</i></div>` : ''}`;
+  if (c) html += flowHTML(c);
   if (T.hw || T.ph || c) html += `<h4>Download</h4><div class="row">${c ? '<button class="btn" data-tdl="gj">Catchment GeoJSON</button><button class="btn" data-tdl="kml">Catchment KML</button>' : ''}<button class="btn" data-tdl="csv">Points and results CSV</button><button class="btn" data-tclear>Clear all</button></div>`;
   html += `<div class="small" style="margin-top:14px">Elevations: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a> (SRTM-based, about 30 m cells; errors of 10–30 m are common in steep Himalayan valleys). Catchments are computed in your browser from the same data. For screening only; confirm with survey and topographic maps.</div></div>`;
   $('pbody').innerHTML = html;
@@ -941,6 +1009,11 @@ function toolDownload(kind) {
   else save(`catchment_${stamp}.kml`, `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Catchment ${stamp}</name><Style id="c"><LineStyle><color>ff8a8a0e</color><width>2</width></LineStyle><PolyStyle><color>338a8a0e</color></PolyStyle></Style><Placemark><name>Catchment (${pr.area_km2} km²)</name><styleUrl>#c</styleUrl><ExtendedData>${Object.entries(pr).map(([k, v]) => `<Data name="${k}"><value>${esc(v)}</value></Data>`).join('')}</ExtendedData><MultiGeometry>${coords.map(r => `<Polygon><outerBoundaryIs><LinearRing><coordinates>${r.map(p => p.join(',')).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon>`).join('')}</MultiGeometry></Placemark></Document></kml>`, 'application/vnd.google-earth.kml+xml');
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && T.mode) setMode(null); });
+document.addEventListener('change', e => {   // flow inputs: store, keep for next visit, recompute
+  const k = e.target.dataset?.fl; if (!k) return;
+  FL[k] = e.target.value; saveFL(); renderTool();
+});
+document.addEventListener('click', e => { const b = e.target.closest('[data-useq]'); if (!b) return; T.q = (+b.dataset.useq).toFixed(2); renderTool(); });
 document.addEventListener('change', e => {   // typed elevation (survey / topo map) replaces the DEM value
   const k = e.target.dataset?.elev; if (!k || !T[k]) return;
   const v = parseFloat(e.target.value);

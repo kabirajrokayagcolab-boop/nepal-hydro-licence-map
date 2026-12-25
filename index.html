@@ -6,116 +6,188 @@
 <title>Nepal hydropower licence map</title>
 <meta name="description" content="Hydropower licence boundaries from DoED, correctly transformed from the Nepal 1981 (Everest 1830) datum to WGS84.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e8ecef);--mute:light-dark(#5b6670,#9aa6b0);--line:light-dark(#e3e7ea,#262e35);--panel:light-dark(#f6f7f8,#161c21);--hi:#ffd84a;--acc:#0b6bcb}
+/* light, minimal: thin header, full map, floating legend, panels only when asked for */
+:root{color-scheme:light;--bg:#f4f6f9;--panel:#fff;--line:#e4e9f0;--line-2:#cdd6e2;--text:#111a27;--text-2:#4a586c;--text-3:#6b778a;
+  --accent:#1d5fbf;--accent-soft:rgba(29,95,191,.09);--warn:#b54708;--danger:#c0362c;--ok:#1f8a4c;
+  --shadow:0 8px 28px rgba(20,35,60,.14);--radius:10px;--font:Inter,"Segoe UI",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+.side.closed,.panel.closed{visibility:hidden}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif;display:grid;grid-template-rows:auto 1fr;overflow:hidden}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding:10px 16px;border-bottom:1px solid var(--line)}
-h1{font-size:20px;line-height:1.1;margin:0;font-weight:800}
-h1 small{display:block;font-size:13px;font-weight:600;color:var(--mute)}
-.kpis{display:flex;gap:20px;margin-left:auto;flex-wrap:wrap}
-.kpi b{display:block;font-size:20px;line-height:1.1}
-.kpi span{font-size:13px;color:var(--mute)}
-.kpi.hi b{background:var(--hi);color:#101418;padding:0 6px;border-radius:3px}
-main{display:grid;grid-template-columns:360px minmax(0,1fr);min-height:0}
-aside{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
-.ctl{padding:12px 16px;border-bottom:1px solid var(--line);display:grid;gap:10px}
-input[type=search],select{width:100%;font:16px Manrope,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-input:focus-visible,button:focus-visible,select:focus-visible,label:focus-within{outline:2px solid var(--acc);outline-offset:2px}
-.cats{display:flex;flex-wrap:wrap;gap:6px}
-.cat{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 10px;cursor:pointer;font-size:13px;font-weight:600;user-select:none;min-height:36px}
-.cat input{display:none}
-.cat i{width:12px;height:12px;border-radius:3px;flex:none}
-.cat:not(:has(input:checked)){opacity:.4}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-button{font:600 14px Manrope,sans-serif;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer;min-height:40px}
-button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.tog{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
-.tog input{width:18px;height:18px;accent-color:var(--acc)}
+body{background:var(--bg);color:var(--text);font:13px/1.45 var(--font);-webkit-font-smoothing:antialiased;display:grid;grid-template-rows:48px 1fr;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+a{color:var(--accent);cursor:pointer;text-decoration:none}a:hover{text-decoration:underline}
+
+/* header */
+header{display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line);z-index:1001}
+.title{display:flex;flex-direction:column;line-height:1.15;white-space:nowrap}
+.title b{font-size:14px;font-weight:600}
+.title span{font-size:11px;color:var(--text-3)}
+.search{flex:1;max-width:420px;position:relative}
+.search input{width:100%;height:32px;border:1px solid var(--line-2);border-radius:8px;padding:0 10px 0 30px;background:var(--bg);font-size:13px}
+.search input:focus{outline:none;border-color:var(--accent);background:#fff}
+.search svg{position:absolute;left:9px;top:9px;color:var(--text-3)}
+.stats{display:flex;gap:14px;margin-left:auto;white-space:nowrap;color:var(--text-2);font-size:12px}
+.stats b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.ibtn{height:32px;min-width:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);cursor:pointer;white-space:nowrap}
+.ibtn:hover{border-color:var(--accent);color:var(--accent)}
+.ibtn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.ibtn .badge{background:var(--ok);color:#fff;border-radius:999px;font-size:10.5px;font-weight:700;padding:0 6px;line-height:16px}
+
+/* body grid: sidebar | map | details panel (sidebar and panel are 0 wide until opened) */
+main{display:grid;grid-template-columns:auto minmax(0,1fr) auto;min-height:0}
+.side,.panel{background:var(--panel);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.side{width:320px;border-right:1px solid var(--line)}
+.panel{width:390px;border-left:1px solid var(--line)}
+.side.closed,.panel.closed{width:0;border:0}
+.phead{display:flex;align-items:center;gap:8px;padding:12px 14px 10px;border-bottom:1px solid var(--line)}
+.phead h2{font-size:14px;font-weight:600;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.x{border:0;background:none;width:28px;height:28px;border-radius:6px;cursor:pointer;color:var(--text-3);font-size:18px;line-height:1}
+.x:hover{background:var(--bg);color:var(--text)}
+.pbody{flex:1;overflow:auto;padding:4px 14px 18px;min-height:0}
+.ctl{padding:12px 14px;display:grid;gap:10px;border-bottom:1px solid var(--line)}
+select{height:32px;border:1px solid var(--line-2);border-radius:8px;padding:0 8px;background:var(--panel);width:100%}
+.tog{display:flex;align-items:flex-start;gap:8px;cursor:pointer;color:var(--text-2)}
+.tog input{margin:2px 0 0;accent-color:var(--accent)}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.btn{height:30px;padding:0 10px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel);cursor:pointer;font-size:12.5px}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{filter:brightness(1.1);color:#fff}
 #list{overflow:auto;flex:1;min-height:0}
-.item{padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer;display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:2px 10px}
-.item:hover,.item.sel{background:var(--panel)}
-.item i{grid-row:span 2;width:10px;height:10px;border-radius:2px;margin-top:6px}
-.item b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.item em{font-style:normal;font-weight:700;font-size:13px;text-align:right}
-.item span{font-size:13px;color:var(--mute);grid-column:2/4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.note{font-size:13px;color:var(--mute);padding:10px 16px}
-#map{height:100%;background:#1b2126}
-.leaflet-popup-content{font:14px/1.45 Manrope,sans-serif;margin:12px 14px}
-.pop .ibn{background:#e0faf7;border-left:3px solid #19d3c5;padding:6px 8px;font-size:13px;margin:4px 0 6px}
-.pop .ibn i{color:#5b6670}
-.grp{width:100%;font-size:13px;font-weight:700;color:var(--mute);margin-top:4px}
-.pop{overflow-wrap:anywhere}
-.pop h3{margin:0 0 2px;font-size:16px}
-.pop table{table-layout:fixed}
-.pop td:first-child{width:36%}
-.dl{border-top:1px solid #e3e7ea;margin-top:8px;padding-top:8px;display:grid;gap:6px}
-.dl label{font-size:13px;display:flex;gap:8px;align-items:center}
-.dl select{font-size:14px;padding:4px 6px;width:auto;flex:1}
-.dl button{text-align:left;font-size:13px;line-height:1.3;min-height:44px;background:#f6f7f8;color:#101418;border-color:#d5dbe0}
-.dl button b{display:block;font-size:14px}
-.dl button.g{background:#101418;color:#fff;border-color:#101418}
-.pop .tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:3px;color:#fff;margin-bottom:6px}
-.pop table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}
-.pop td{padding:2px 4px;border-bottom:1px solid #eee;vertical-align:top}
-.pop td:first-child{color:#5b6670;overflow-wrap:normal;padding-right:8px}
-.pop .shift{background:#ffd84a;padding:4px 8px;border-radius:3px;font-weight:700;font-size:13px;margin:6px 0}
-.pop .warn{color:#b42318;font-weight:700}
-.pop .ov{max-height:110px;overflow:auto;font-size:13px}
-.pop a{cursor:pointer;color:#0b6bcb}
-.legend{background:rgba(16,20,24,.85);color:#fff;padding:8px 10px;border-radius:6px;font:12px/1.6 Manrope,sans-serif}
-.osm-note{background:rgba(60,32,0,.92);color:#fff;border:1px solid #ffb347;padding:8px 10px;border-radius:6px;font:12px/1.45 Manrope,sans-serif;max-width:300px}
-.osm-note a{color:#ffd28a}
-.legend summary{cursor:pointer;font-weight:700;font-size:13px}
-.legend{max-height:60vh;overflow:auto}
-.legend i{display:inline-block;width:18px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
-#hint{position:absolute;z-index:1000;top:10px;left:50%;transform:translateX(-50%);background:#101418;color:#fff;padding:8px 14px;border-radius:6px;font-weight:600;display:none}
+.item{padding:8px 14px;border-bottom:1px solid var(--line);cursor:pointer;display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:1px 10px}
+.item:hover,.item.sel{background:var(--accent-soft)}
+.item i{grid-row:span 2;width:8px;height:8px;border-radius:2px;margin-top:6px}
+.item b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item em{font-style:normal;font-size:12px;color:var(--text-2);text-align:right;font-variant-numeric:tabular-nums}
+.item span{font-size:11.5px;color:var(--text-3);grid-column:2/4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note{font-size:12px;color:var(--text-3);padding:8px 14px}
+.foot{border-top:1px solid var(--line);font-size:11px;color:var(--text-3);padding:8px 14px}
+
+/* map */
 .mapwrap{position:relative;min-height:0}
-#qa{max-height:40vh;overflow:auto}
-@media(max-width:760px){body{overflow:auto}main{grid-template-columns:1fr;grid-template-rows:60vh auto}aside{order:2;border-right:0}.mapwrap{order:1}#list{max-height:none}.kpis{margin-left:0}}
+#map{height:100%;background:#e9edf2}
+.leaflet-control-zoom a,.basemap button{color:var(--text)!important}
+.leaflet-bar,.basemap{border:1px solid var(--line-2)!important;box-shadow:none!important;border-radius:8px!important;overflow:hidden}
+.basemap{display:flex;background:#fff}
+.basemap button{border:0;background:#fff;padding:5px 9px;font-size:12px;cursor:pointer;border-right:1px solid var(--line)}
+.basemap button:last-child{border-right:0}
+.basemap button.on{background:var(--accent-soft);color:var(--accent)!important;font-weight:600}
+.leaflet-control-scale-line{background:rgba(255,255,255,.7);border-color:var(--text-3);color:var(--text-2)}
+.leaflet-control-attribution{background:rgba(255,255,255,.75)!important;color:var(--text-3)}
+#hint{position:absolute;z-index:1000;top:12px;left:50%;transform:translateX(-50%);background:var(--text);color:#fff;padding:7px 14px;border-radius:8px;font-weight:500;display:none}
+
+/* legend = layer switcher */
+.legend{background:#fff;border:1px solid var(--line-2);border-radius:var(--radius);box-shadow:var(--shadow);width:250px;max-height:calc(100vh - 140px);overflow:auto;font-size:12px;color:var(--text-2)}
+.legend .lh{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;cursor:pointer;font-weight:600;color:var(--text);user-select:none}
+.legend .lh::after{content:"▾";color:var(--text-3)}
+.legend.closed{width:auto}.legend.closed .lh::after{content:"▸"}
+.legend.closed .lb{display:none}
+.legend .lb{padding:0 10px 8px}
+.legend h4{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);font-weight:600;margin:8px 0 3px}
+.legend label{display:flex;align-items:center;gap:7px;padding:2px 0;cursor:pointer}
+.legend label input{margin:0;accent-color:var(--accent)}
+.legend label .n{margin-left:auto;color:var(--text-3);font-variant-numeric:tabular-nums}
+.sw{width:14px;height:10px;border:2px solid;border-radius:2px;flex:none}
+.sw.d{border-style:dashed}
+.ln{width:16px;height:0;border-top:2px solid;flex:none}
+.legend details summary{cursor:pointer;color:var(--text-2);padding:2px 0}
+.legend .unoff{font-size:11px;color:var(--warn);background:#fff6ec;border-radius:6px;padding:6px 8px;margin-top:6px;line-height:1.4}
+.legend .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 7px;align-items:center;margin:2px 0 0 21px;font-size:11px}
+
+/* popup (short) */
+.leaflet-popup-content-wrapper{border-radius:var(--radius);box-shadow:var(--shadow)}
+.leaflet-popup-content{font:13px/1.45 var(--font);margin:12px 14px}
+.pop h3{margin:0 0 4px;font-size:14px;font-weight:600;padding-right:14px}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line-2);color:var(--text-2)}
+.chip i{width:8px;height:8px;border-radius:2px}
+.chip.new{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}
+.chip.ibn{border-color:#0fa3a3;color:#0b7a7a}
+.kvt{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:4px 0 6px}
+.kvt dt{color:var(--text-3)}.kvt dd{margin:0;overflow-wrap:anywhere}
+.shiftline{font-size:12px;color:var(--text-2);margin-bottom:8px}
+.shiftline b{color:var(--text)}
+
+/* details panel */
+.det h4{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);font-weight:600;margin:16px 0 6px}
+.det .kvt{grid-template-columns:38% 1fr;gap:4px 10px}
+.det .shift{background:#fff4cc;border-radius:8px;padding:7px 10px;font-weight:600;margin:4px 0 6px}
+.det .ibnbox{background:#e8f7f7;border-radius:8px;padding:7px 10px;margin:8px 0;font-size:12.5px}
+.det .warn{color:var(--danger);font-weight:600}
+.det .small{font-size:11.5px;color:var(--text-3)}
+.det .ov div{padding:2px 0}
+.dl{display:grid;gap:6px}
+.dl select{width:auto}
+.dl button{text-align:left;padding:8px 10px;border:1px solid var(--line-2);border-radius:8px;background:#fff;cursor:pointer;font-size:12px;color:var(--text-2);line-height:1.35}
+.dl button b{display:block;font-size:13px;color:var(--text)}
+.dl button:hover{border-color:var(--accent)}
+.dl button.g{border-color:var(--accent);background:var(--accent-soft)}
+.upd .note{padding:4px 0}
+.upd .day{border-top:1px solid var(--line);padding-top:8px;margin-top:8px;color:var(--text)}
+
+@media(max-width:900px){.stats{display:none}}
+@media(max-width:700px){
+  .title span{display:none}
+  main{grid-template-columns:minmax(0,1fr)}
+  .side,.panel{position:absolute;z-index:1002;top:48px;bottom:0;box-shadow:var(--shadow)}
+  .side{left:0;width:88vw}.panel{right:0;left:0;width:auto;top:35vh;border-radius:14px 14px 0 0}
+  .side.closed,.panel.closed{display:none}
+  .legend{width:220px}
+  .search{min-width:110px}
+  .leaflet-control-attribution{font-size:9px;max-width:55vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:480px){.title{display:none}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Nepal hydropower licence map<small>DoED boundaries, Nepal 1981 (Everest 1830) → WGS84 via EPSG:6208</small></h1>
-  <div class="kpis" id="kpis"></div>
+  <button class="ibtn" id="sideb" title="Filters and licence list" aria-label="Filters and licence list" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h12M2 8h12M2 12h12"/></svg>
+  </button>
+  <div class="title"><b>Nepal hydropower licences</b><span>DoED boundaries · corrected to WGS84</span></div>
+  <div class="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5" stroke-linecap="round"/></svg>
+    <input type="search" id="q" placeholder="Search project, river, promoter, district" aria-label="Search licences"></div>
+  <div class="stats" id="kpis"></div>
+  <button class="ibtn" id="updb" title="What changed on DoED">Updates</button>
 </header>
 <main>
-  <aside>
+  <aside class="side closed" id="side">
+    <div class="phead"><h2>Filters and list</h2><button class="x" data-close="side" aria-label="Close">×</button></div>
     <div class="ctl">
-      <input type="search" id="q" placeholder="Search project, river, promoter, district…" aria-label="Search licences">
-      <div class="cats" id="cats"></div>
-      <div class="row">
-        <select id="size" aria-label="Capacity size" style="flex:1">
+      <div class="row" style="flex-wrap:nowrap">
+        <select id="size" aria-label="Capacity size">
           <option value="all">All sizes</option>
           <option value="lt1">Below 1 MW</option>
           <option value="ge1">1 MW and above</option>
         </select>
-        <select id="sort" aria-label="Sort by" style="flex:1">
-          <option value="mw">Sort: capacity (high → low)</option>
-          <option value="name">Sort: name (A → Z)</option>
-          <option value="shift">Sort: datum shift (largest)</option>
+        <select id="sort" aria-label="Sort by">
+          <option value="mw">Largest first</option>
+          <option value="name">Name A to Z</option>
+          <option value="shift">Largest datum shift</option>
         </select>
       </div>
-      <label class="tog"><input type="checkbox" id="newOnly"> Only licences new on DoED in the last 30 days <b id="newN" style="color:#5ef08a"></b></label>
-      <label class="tog"><input type="checkbox" id="ibnOnly"> Only projects facilitated by the Investment Board Nepal (IBN)</label>
-      <label class="tog"><input type="checkbox" id="raw" checked> Show the uncorrected position (raw DoED values plotted as WGS84, as other portals do)</label>
+      <label class="tog"><input type="checkbox" id="newOnly"> <span>New on DoED in the last 30 days <b id="newN" style="color:var(--ok)"></b></span></label>
+      <label class="tog"><input type="checkbox" id="ibnOnly"> <span>Investment Board Nepal (IBN) projects only</span></label>
       <div class="row">
-        <button id="area">Check an area for overlaps</button>
-        <button id="gj">GeoJSON</button>
-        <button id="kml">KML</button>
-        <button id="qab">Data issues</button>
-        <button id="updb">DoED updates</button>
+        <button class="btn" id="area">Check an area</button>
+        <button class="btn" id="gj">GeoJSON</button>
+        <button class="btn" id="kml">KML</button>
       </div>
     </div>
-    <div id="qa" hidden></div>
     <div id="list"></div>
-    <div class="note" id="src"></div>
+    <div class="foot" id="src"></div>
   </aside>
   <div class="mapwrap"><div id="map"></div><div id="hint">Click two opposite corners of the area</div></div>
+  <aside class="panel closed" id="panel">
+    <div class="phead"><h2 id="ptitle"></h2><button class="x" data-close="panel" aria-label="Close">×</button></div>
+    <div class="pbody" id="pbody"></div>
+  </aside>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.11.0/proj4.js"></script>
@@ -134,17 +206,18 @@ const toWGS = p => proj4('NEPAL1981', 'WGS84', p);
 const zoneOf = lon => lon < 82.5 ? 81 : lon < 85.5 ? 84 : 87;
 const toMUTM = (p, cm) => proj4('NEPAL1981', 'MUTM' + cm, p);
 
+// colours readable on the light map and on satellite imagery
 const CATS = [
-  ['Operating', '#27ae60'],
-  ['Generation Licence', '#ff5a36'],
-  ['Generation Application', '#ffc93c'],
-  ['Survey Licence', '#3d8bfd'],
-  ['Survey Application', '#c77dff'],
-  ['IBN Project (from IBN letter)', '#19d3c5'],
-  ['Cancelled Generation Licence', '#f4a896'],
-  ['Cancelled Generation Application', '#e3cf8e'],
-  ['Cancelled Survey Licence', '#a9c8f5'],
-  ['Cancelled Survey Application', '#cdb8e6'],
+  ['Operating', '#1f9a52'],
+  ['Generation Licence', '#e4572e'],
+  ['Generation Application', '#d19a00'],
+  ['Survey Licence', '#2f6fd6'],
+  ['Survey Application', '#9046c8'],
+  ['IBN Project (from IBN letter)', '#0fa3a3'],
+  ['Cancelled Generation Licence', '#c98a7c'],
+  ['Cancelled Generation Application', '#b5a36a'],
+  ['Cancelled Survey Licence', '#7f9dcc'],
+  ['Cancelled Survey Application', '#a890c4'],
 ];
 const COL = Object.fromEntries(CATS);
 const isCancelled = c => c.startsWith('Cancelled');
@@ -177,44 +250,51 @@ const recs = window.DOED.records.map(r => {
   return r;
 });
 const good = recs.filter(r => r.wgs), bad = recs.filter(r => !r.wgs);
+const $ = id => document.getElementById(id);
 
 // ---------- Map ----------
-const map = L.map('map', { preferCanvas: true, zoomControl: true }).setView([28.2, 84.1], 7);
-const base = {
-  'Satellite (Esri)': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }),
-  'Topographic (OpenTopoMap)': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)' }),
-  'Streets (OSM)': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }),
+const map = L.map('map', { preferCanvas: true, zoomControl: false }).setView([28.2, 84.1], 7);
+L.control.zoom({ position: 'topright' }).addTo(map);
+const BASES = {
+  light: { name: 'Light', layer: L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, attribution: 'Tiles © Esri, HERE, Garmin, © OpenStreetMap contributors' }), L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, pane: 'overlayPane' })]), raw: '#2b3340' },
+  sat:   { name: 'Satellite', layer: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }), raw: '#ffffff' },
+  topo:  { name: 'Terrain', layer: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)' }), raw: '#2b3340' },
 };
-base['Satellite (Esri)'].addTo(map);
-const labels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, pane: 'overlayPane', opacity: .9 }).addTo(map);
-const layerCtl = L.control.layers(base, {}, { position: 'topright' }).addTo(map);
-L.control.scale({ imperial: false }).addTo(map);
-const legend = L.control({ position: 'bottomright' });
-legend.onAdd = () => { const d = L.DomUtil.create('details', 'legend'); d.open = innerWidth > 900; L.DomEvent.disableClickPropagation(d); d.innerHTML = '<summary>Legend</summary>' + CATS.filter(([n]) => !isCancelled(n)).map(([n, c]) => `<div><i style="border-color:${c}"></i>${n}</div>`).join('') + `<div><i style="border-color:#bbb;border-top-style:dotted"></i>Cancelled (any type)</div><div><i style="border-color:#fff;border-top-style:dashed"></i>Uncorrected (raw as WGS84)</div>`
-  + ((window.PROTECTED || window.RIVERS || window.GRID) ? `<div style="margin-top:6px;color:#ffb347;font-weight:700">Unofficial (OpenStreetMap), off by default</div>` : '')
-  + (window.PROTECTED ? `<div><i style="border-color:#9be564;border-top-style:dashed"></i>Protected area</div>` : '')
-  + (window.RIVERS ? `<div><i style="border-color:#a8ecff"></i>River</div>` : '')
-  + (window.GRID ? [[400, '400 kV'], [220, '220 kV'], [132, '132 kV'], [66, '66 kV'], [33, '33 kV and below']].map(([k, t]) => `<div><i style="border-color:${kvCol(k)};border-top-width:3px"></i>${t} line</div>`).join('') + `<div><b style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#ffe600;border:1.5px solid #101418;margin:0 10px 0 4px;vertical-align:middle"></b>Substation</div>` : '');
-  return d; };
+const satLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, pane: 'overlayPane', opacity: .9 });
+let baseKey = 'light';
+const baseCtl = L.control({ position: 'topright' });
+baseCtl.onAdd = () => { const d = L.DomUtil.create('div', 'basemap'); L.DomEvent.disableClickPropagation(d);
+  d.innerHTML = Object.entries(BASES).map(([k, b]) => `<button data-base="${k}">${b.name}</button>`).join(''); return d; };
+baseCtl.addTo(map);
+L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
 
 const corrLayer = L.layerGroup().addTo(map), rawLayer = L.layerGroup();
 const ll = ring => ring.map(p => [p[1], p[0]]);
 for (const r of good) {
   r.poly = L.polygon(ll(r.wgs), isCancelled(r.cat)
-    ? { color: COL[r.cat], weight: 1.5, dashArray: '2 4', fillOpacity: .05 }
-    : { color: COL[r.cat], weight: r.ibn ? 3.5 : 2, fillOpacity: .12 });
+    ? { color: COL[r.cat], weight: 1.5, dashArray: '3 4', fillOpacity: .05 }
+    : { color: COL[r.cat], weight: r.ibn ? 3.2 : 1.8, fillOpacity: .12 });
   r.poly.on('click', () => select(r, false));
-  r.rawPoly = L.polygon(ll(r.raw4), { color: '#ffffff', weight: 1.5, dashArray: '5 5', fill: false, interactive: false });
+  r.rawPoly = L.polygon(ll(r.raw4), { color: BASES.light.raw, weight: 1.3, dashArray: '5 5', fill: false, interactive: false });
 }
+function setBase(k) {
+  for (const b of Object.values(BASES)) map.removeLayer(b.layer);
+  BASES[k].layer.addTo(map); baseKey = k;
+  if (k === 'sat') satLabels.addTo(map); else map.removeLayer(satLabels);
+  for (const r of good) r.rawPoly.setStyle({ color: BASES[k].raw });
+  document.querySelectorAll('[data-base]').forEach(b => b.classList.toggle('on', b.dataset.base === k));
+}
+setBase('light');
 
-// ---------- Context layers: rivers, transmission lines, substations (OpenStreetMap) ----------
-const kvCol = kv => kv >= 400 ? '#ff1744' : kv >= 220 ? '#ff9100' : kv >= 132 ? '#ffe600' : kv >= 66 ? '#76ff03' : kv > 0 ? '#c0cad2' : '#ffffff';
-const kvW = kv => kv >= 400 ? 4 : kv >= 220 ? 3.5 : kv >= 132 ? 3 : kv >= 66 ? 2.2 : 1.4;
+// ---------- Reference layers (OpenStreetMap, unofficial, off by default) ----------
+const kvCol = kv => kv >= 400 ? '#d7191c' : kv >= 220 ? '#f07c00' : kv >= 132 ? '#e6c200' : kv >= 66 ? '#4caf50' : kv > 0 ? '#8c98a6' : '#555';
+const kvW = kv => kv >= 400 ? 3.6 : kv >= 220 ? 3.2 : kv >= 132 ? 2.8 : kv >= 66 ? 2 : 1.3;
 const kvTxt = kv => kv ? kv + ' kV' : 'voltage not tagged';
 const riverLayer = L.layerGroup(), lineLayer = L.layerGroup(), subLayer = L.layerGroup();
 const RV = window.RIVERS?.rivers || [], GL = window.GRID?.lines || [], GS = window.GRID?.subs || [];
+const RIVER_COL = '#3b9ae1';
 for (const rv of RV) {
-  const p = L.polyline(rv.g.map(c => [c[1], c[0]]), { color: '#a8ecff', weight: 1.3, opacity: .9 });
+  const p = L.polyline(rv.g.map(c => [c[1], c[0]]), { color: RIVER_COL, weight: 1.3, opacity: .9 });
   if (rv.n || rv.ne) p.bindTooltip(esc([rv.n, rv.ne].filter(Boolean).join(' · ')), { sticky: true });
   riverLayer.addLayer(p);
 }
@@ -224,23 +304,22 @@ for (const ln of GL) {
   lineLayer.addLayer(p);
 }
 for (const s of GS) {
-  const m = L.circleMarker([s.y, s.x], { radius: s.kv >= 132 ? 6 : 4.5, color: '#101418', weight: 1.5, fillColor: kvCol(s.kv), fillOpacity: 1 });
+  const m = L.circleMarker([s.y, s.x], { radius: s.kv >= 132 ? 5.5 : 4, color: '#1b2430', weight: 1.3, fillColor: kvCol(s.kv), fillOpacity: 1 });
   m.bindTooltip(esc(['Substation' + (s.n ? ': ' + s.n : ''), kvTxt(s.kv), s.o].filter(Boolean).join(' · ')));
   subLayer.addLayer(m);
 }
-// protected areas: drawn first so licence boxes stay on top and clickable
 const PA = window.PROTECTED?.areas || [], paLayer = L.layerGroup();
-const PA_COL = '#9be564';
+const PA_COL = '#4c9a2a';
 const paType = a => a.pt || (a.b.startsWith('national_park') || a.pc === '2' ? 'National park' : a.pc === '4' ? 'Wildlife / hunting reserve' : a.pc === '5' ? 'Conservation area' : a.pc === '6' ? 'Protected forest' : a.b.includes('nature_reserve') ? 'Nature reserve' : 'Protected area');
 for (const a of PA) {
   let x0 = 180, y0 = 90, x1 = -180, y1 = -90;
   for (const ring of a.g) for (const [x, y] of ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   a.bb = [x0, y0, x1, y1]; a.type = paType(a); a.label = a.n || a.ne || 'Unnamed ' + a.type.toLowerCase();
-  const p = L.polygon(a.g.map(ring => ring.map(c => [c[1], c[0]])), { color: PA_COL, weight: 1.6, dashArray: '7 4', fillColor: PA_COL, fillOpacity: .1 });
+  const p = L.polygon(a.g.map(ring => ring.map(c => [c[1], c[0]])), { color: PA_COL, weight: 1.4, dashArray: '7 4', fillColor: PA_COL, fillOpacity: .08 });
   p.bindTooltip(esc(a.label + (a.ne && a.ne !== a.label ? ' · ' + a.ne : '') + ' · ' + a.type), { sticky: true });
   paLayer.addLayer(p);
 }
-// off by default: unofficial OpenStreetMap data, switched on from the layers control
+const REF = { pa: paLayer, rivers: riverLayer, lines: lineLayer, subs: subLayer };
 // even-odd point-in-polygon over all rings (handles holes and multi-part areas)
 const inPA = (a, x, y) => { let c = false; for (const ring of a.g) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
 function protectedHits(b) {   // b = WGS bbox of a licence; returns [{a, pct}] where pct ~ share of the box inside the area
@@ -255,31 +334,48 @@ function protectedHits(b) {   // b = WGS bbox of a licence; returns [{a, pct}] w
   }
   return out.sort((p, q) => q.pct - p.pct);
 }
-function paHTML(r) {
-  if (!PA.length) return '';
-  const h = protectedHits(r.wb);
-  return `<table><tr><td>Protected area</td><td>${h.length ? h.map(({ a, pct }) => `<span class="warn">${esc(a.label)}</span> (${esc(a.type)}, ${pct >= 99 ? 'whole box inside' : pct > 0 ? '≈ ' + pct + '% of box' : 'edge only'})`).join('<br>') : 'None mapped in this box'}<br><small style="color:#5b6670">OpenStreetMap, unofficial</small></td></tr></table>`;
-}
-
-const UNOFF = t => `${t} <small style="color:#ffb347">· unofficial (OpenStreetMap)</small>`;
-const OSM_LAYERS = [paLayer, riverLayer, lineLayer, subLayer];
-const disclaimer = L.control({ position: 'topright' });
-disclaimer.onAdd = () => { const d = L.DomUtil.create('div', 'osm-note'); L.DomEvent.disableClickPropagation(d);
-  d.innerHTML = '<b>Unofficial reference layers</b><br>Rivers, transmission lines, substations and protected areas come from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, a map made by volunteers. They are <b>not from any government body</b> (NEA, DoED, DNPWC or others), may be incomplete or out of date, and are for screening only. Only the licence boundaries come from DoED.';
-  return d; };
-const syncDisclaimer = () => { const on = OSM_LAYERS.some(g => map.hasLayer(g)); if (on && !disclaimer._map) disclaimer.addTo(map); else if (!on && disclaimer._map) disclaimer.remove(); };
-map.on('overlayadd overlayremove', syncDisclaimer);
-const ctx = {};
-if (PA.length) ctx[UNOFF('Protected areas')] = paLayer;
-if (RV.length) ctx[UNOFF('Rivers')] = riverLayer;
-if (GL.length) ctx[UNOFF('Transmission lines')] = lineLayer;
-if (GS.length) ctx[UNOFF('Substations')] = subLayer;
-layerCtl.addOverlay(labels, 'Place names');
-for (const [k, v] of Object.entries(ctx)) layerCtl.addOverlay(v, k);
 // keep lines above licence boxes so their tooltips work
 const raiseCtx = () => { for (const g of [riverLayer, lineLayer, subLayer]) if (map.hasLayer(g)) g.eachLayer(l => l.bringToFront()); };
-map.on('overlayadd', e => { if (e.layer === paLayer) corrLayer.eachLayer(l => l.bringToFront()); raiseCtx(); });
+
+// ---------- Legend: the layer switcher ----------
+const legend = L.control({ position: 'bottomleft' });
+const lgCat = ([n, c], i) => `<label><input type="checkbox" id="c${i}" data-cat="${esc(n)}" ${isCancelled(n) ? '' : 'checked'}><span class="sw${isCancelled(n) ? ' d' : ''}" style="border-color:${c};background:${c}22"></span>${esc(n.replace('Cancelled ', '').replace(' (from IBN letter)', ''))}<span class="n" id="n${i}"></span></label>`;
+const hasRef = PA.length || RV.length || GL.length || GS.length;
+legend.onAdd = () => {
+  const d = L.DomUtil.create('div', 'legend' + (innerWidth < 700 ? ' closed' : '')); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+  d.innerHTML = `<div class="lh">Layers</div><div class="lb" id="cats">
+    <h4>Licences</h4>${CATS.map((x, i) => isCancelled(x[0]) ? '' : lgCat(x, i)).join('')}
+    <details><summary>Cancelled</summary>${CATS.map((x, i) => isCancelled(x[0]) ? lgCat(x, i) : '').join('')}</details>
+    <h4>Position</h4>
+    <label><input type="checkbox" id="raw" checked><span class="ln" id="rawsw" style="border-top-style:dashed"></span>Uncorrected (as other portals)</label>
+    ${hasRef ? `<h4>Reference</h4>
+    ${PA.length ? `<label><input type="checkbox" data-ref="pa"><span class="sw d" style="border-color:${PA_COL};background:${PA_COL}18"></span>Protected areas</label>` : ''}
+    ${RV.length ? `<label><input type="checkbox" data-ref="rivers"><span class="ln" style="border-color:${RIVER_COL}"></span>Rivers</label>` : ''}
+    ${GL.length ? `<label><input type="checkbox" data-ref="lines"><span class="ln" style="border-color:#f07c00;border-top-width:3px"></span>Transmission lines</label>` : ''}
+    ${GS.length ? `<label><input type="checkbox" data-ref="subs"><span style="width:16px;display:inline-flex;justify-content:center"><span style="width:9px;height:9px;border-radius:50%;background:#e6c200;border:1.3px solid #1b2430"></span></span>Substations</label>` : ''}
+    <div class="kv" id="kvkey" hidden>${[[400, '400 kV'], [220, '220 kV'], [132, '132 kV'], [66, '66 kV'], [33, '33 kV and below']].map(([k, t]) => `<span class="ln" style="border-color:${kvCol(k)};border-top-width:3px"></span><span>${t}</span>`).join('')}</div>
+    <div class="unoff" id="unoff" hidden>From <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (volunteer mapping), <b>not from any government body</b> (NEA, DoED, DNPWC). May be incomplete; for screening only.</div>` : ''}
+  </div>`;
+  d.querySelector('.lh').onclick = () => d.classList.toggle('closed');
+  return d;
+};
 legend.addTo(map);
+const syncRawSwatch = () => { $('rawsw').style.borderColor = baseKey === 'sat' ? '#8a94a6' : BASES[baseKey].raw; };
+syncRawSwatch();
+document.addEventListener('click', e => { const b = e.target.closest('[data-base]'); if (b) { setBase(b.dataset.base); syncRawSwatch(); } });
+$('cats').addEventListener('change', e => {
+  const ref = e.target.dataset.ref;
+  if (ref) {
+    if (e.target.checked) REF[ref].addTo(map); else map.removeLayer(REF[ref]);
+    if (ref === 'pa' && e.target.checked) corrLayer.eachLayer(l => l.bringToFront());
+    raiseCtx();
+    const any = Object.values(REF).some(g => map.hasLayer(g));
+    $('unoff').hidden = !any;
+    $('kvkey').hidden = !(map.hasLayer(lineLayer) || map.hasLayer(subLayer));
+    return;
+  }
+  limit = 200; filter();
+});
 
 // distances for grid-connection screening (equirectangular, fine at these scales)
 const KX = 111.32 * Math.cos(28 * rad), KY = 110.57;
@@ -298,13 +394,6 @@ function nearestGrid(r) {
   }
   return { bs, bsd, bl, bld };
 }
-function gridHTML(r) {
-  if (!GS.length && !GL.length) return '';
-  const g = nearestGrid(r), km = d => d < 10 ? d.toFixed(1) : Math.round(d);
-  return `<table><tr><td>Nearest substation</td><td>${g.bs ? `${esc(g.bs.n || 'Unnamed')} (${esc(kvTxt(g.bs.kv))}), ${km(g.bsd)} km` : 'none mapped'}</td></tr>
-   <tr><td>Nearest line ≥ 132 kV</td><td>${g.bl ? `${esc(g.bl.n || 'Unnamed')} (${esc(kvTxt(g.bl.kv))}), ${km(g.bld)} km` : 'none mapped'}</td></tr></table>
-   <div style="font-size:12px;color:#5b6670">Straight-line distance from the licence centre. Grid and protected-area data are from OpenStreetMap (volunteer mapping), not from NEA, DNPWC or any government body; screening only.</div>`;
-}
 
 // ---------- New-licence tracking (firstSeen is set by scrape_doed.ps1 on each daily check) ----------
 const NEW_DAYS = 30;
@@ -312,18 +401,13 @@ const seenDates = recs.map(r => r.firstSeen).filter(Boolean).sort();
 const BASELINE = seenDates[0] || '';   // date of the first scrape: those records are not "new"
 const daysAgo = d => (Date.now() - new Date(d + 'T00:00:00').getTime()) / 864e5;
 for (const r of recs) r.isNew = !!(r.firstSeen && r.firstSeen > BASELINE && daysAgo(r.firstSeen) <= NEW_DAYS);
-const NEWTAG = '<span style="background:#5ef08a;color:#101418;font-weight:800;font-size:11px;padding:0 5px;border-radius:3px">NEW</span>';
+const NEWTAG = '<span class="chip new">NEW</span>';
 
 // ---------- Filters ----------
-const $ = id => document.getElementById(id);
-const chip = ([n, c], i) => `<label class="cat"><input type="checkbox" id="c${i}" ${isCancelled(n) ? '' : 'checked'} data-cat="${esc(n)}"><i style="background:${c}"></i>${esc(n.replace('Cancelled ', ''))} <span id="n${i}"></span></label>`;
-$('cats').innerHTML = CATS.map((x, i) => isCancelled(x[0]) ? '' : chip(x, i)).join('')
-  + `<div class="grp">Cancelled (shown dashed)</div>` + CATS.map((x, i) => isCancelled(x[0]) ? chip(x, i) : '').join('');
-let shown = [], sel = null;
-
+let shown = [], sel = null, limit = 200;
 function filter() {
   const q = $('q').value.trim().toLowerCase();
-  const on = new Set([...document.querySelectorAll('#cats input:checked')].map(e => e.dataset.cat));
+  const on = new Set([...document.querySelectorAll('#cats input[data-cat]:checked')].map(e => e.dataset.cat));
   const showRaw = $('raw').checked;
   const io = $('ibnOnly').checked;
   const sz = $('size').value;
@@ -340,66 +424,100 @@ function filter() {
   raiseCtx();
   renderList(); kpis();
 }
-let limit = 200;
 function renderList() {
   const L2 = shown.slice(0, limit);
-  $('list').innerHTML = L2.map(r => `<div class="item${sel === r ? ' sel' : ''}" data-id="${esc(r.id)}"><i style="background:${COL[r.cat]}"></i><b>${esc(r.name)}</b><em>${esc(r.mwN.toFixed(r.mwN < 1 ? 3 : 1))} MW</em><span>${r.isNew ? NEWTAG + ' ' : ''}${r.ibn ? 'IBN · ' : ''}${esc(r.cat)} · ${esc(r.river)}${r.district ? ' · ' + esc(r.district) : ''}</span></div>`).join('')
-    + (shown.length > limit ? `<div class="note"><button id="more">Show ${Math.min(200, shown.length - limit)} more of ${shown.length - limit}</button></div>` : '')
+  $('list').innerHTML = L2.map(r => `<div class="item${sel === r ? ' sel' : ''}" data-id="${esc(r.id)}"><i style="background:${COL[r.cat]}"></i><b>${esc(r.name)}</b><em>${esc(r.mwN.toFixed(r.mwN < 1 ? 3 : 1))} MW</em><span>${r.isNew ? 'NEW · ' : ''}${r.ibn ? 'IBN · ' : ''}${esc(r.cat)} · ${esc(r.river)}${r.district ? ' · ' + esc(r.district) : ''}</span></div>`).join('')
+    + (shown.length > limit ? `<div class="note"><button class="btn" id="more">Show ${Math.min(200, shown.length - limit)} more of ${shown.length - limit}</button></div>` : '')
     + (!shown.length ? '<div class="note">No licences match.</div>' : '');
 }
+const avgShift = good.reduce((s, r) => s + r.shift, 0) / good.length;
 function kpis() {
   const mw = shown.reduce((s, r) => s + r.mwN, 0);
-  const avg = good.reduce((s, r) => s + r.shift, 0) / good.length;
-  $('kpis').innerHTML = `<div class="kpi"><b>${shown.length.toLocaleString()}</b><span>licences shown</span></div><div class="kpi"><b>${Math.round(mw).toLocaleString()} MW</b><span>capacity shown</span></div><div class="kpi hi"><b>≈ ${Math.round(avg)} m</b><span>average datum shift corrected</span></div>`;
+  $('kpis').innerHTML = `<span><b>${shown.length.toLocaleString()}</b> licences</span><span><b>${Math.round(mw).toLocaleString()}</b> MW</span><span title="Average distance each DoED boundary moves when converted from Nepal 1981 to WGS84">shift corrected <b>≈ ${Math.round(avgShift)} m</b></span>`;
 }
 
-// ---------- Selection / popup ----------
+// ---------- Panels ----------
+let panelFor = null;   // licence shown in the details panel, or 'upd' / 'qa'
+const invalidate = () => setTimeout(() => map.invalidateSize(), 0);
+function openPanel(title, html, key) {
+  $('ptitle').textContent = title; $('pbody').innerHTML = html; $('pbody').scrollTop = 0;
+  $('panel').classList.remove('closed'); panelFor = key;
+  if (innerWidth < 1100 && !$('side').classList.contains('closed')) toggleSide(false); else invalidate();
+}
+function closePanel() { $('panel').classList.add('closed'); panelFor = null; $('updb').classList.remove('on'); invalidate(); }
+function toggleSide(open = $('side').classList.contains('closed')) {
+  $('side').classList.toggle('closed', !open); $('sideb').classList.toggle('on', open); $('sideb').setAttribute('aria-expanded', open); invalidate();
+}
+$('sideb').onclick = () => toggleSide();
+document.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (!c) return; if (c.dataset.close === 'side') toggleSide(false); else closePanel(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('panel').classList.contains('closed')) closePanel(); });
+
+// ---------- Selection: short popup, full details on request ----------
 const fmt = (v, d) => v.toFixed(d);
+const kvt = rows => `<dl class="kvt">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const catChip = r => `<span class="chip"><i style="background:${COL[r.cat]}"></i>${esc(r.cat)} · ${esc(r.size)}</span>`;
 function overlaps(b, except) { return good.filter(o => o !== except && o.wb[0] < b[2] && o.wb[2] > b[0] && o.wb[1] < b[3] && o.wb[3] > b[1]); }
 function ovList(list) {
-  if (!list.length) return '<div>No overlapping licence boxes.</div>';
-  const row = o => `<div><span style="color:${COL[o.cat]}">■</span> <a data-go="${esc(o.id)}">${esc(o.name)}</a> · ${esc(o.cat)} · ${esc(o.mw)} MW</div>`;
+  if (!list.length) return '<div class="small">No overlapping licence boxes.</div>';
+  const row = o => `<div><span style="color:${COL[o.cat]}">■</span> <a data-go="${esc(o.id)}">${esc(o.name)}</a> <span class="small">· ${esc(o.cat)} · ${esc(o.mw)} MW</span></div>`;
   const act = list.filter(o => !isCancelled(o.cat)).sort((a, b) => b.mwN - a.mwN), can = list.filter(o => isCancelled(o.cat)).sort((a, b) => b.mwN - a.mwN);
-  return `<div class="ov">${act.map(row).join('') || '<div>No active licence overlaps.</div>'}</div>`
-    + (can.length ? `<details><summary style="cursor:pointer;font-size:13px">Plus ${can.length} cancelled</summary><div class="ov">${can.map(row).join('')}</div></details>` : '');
+  return `<div class="ov">${act.map(row).join('') || '<div class="small">No active licence overlaps.</div>'}</div>`
+    + (can.length ? `<details><summary style="cursor:pointer;font-size:12px;color:var(--text-2);margin-top:4px">Plus ${can.length} cancelled</summary><div class="ov">${can.map(row).join('')}</div></details>` : '');
 }
 function popupHTML(r) {
+  const rows = [['Capacity', esc(r.mw) + ' MW'], ['River', esc(r.river)], ['District', esc(r.district)],
+    ['Valid until', r.validity && !r.validity.startsWith('0000') ? esc(r.validity) + (r.lapsed ? ' <span style="color:var(--danger)">(passed)</span>' : '') : '']].filter(x => x[1]);
+  return `<div class="pop"><h3>${esc(r.name)}</h3><div class="chips">${catChip(r)}${r.isNew ? NEWTAG : ''}${r.ibn ? '<span class="chip ibn">IBN</span>' : ''}</div>
+    ${kvt(rows)}<div class="shiftline">Moved <b>${Math.round(r.shift)} m</b> from the uncorrected position</div>
+    <button class="btn primary" data-detail="${esc(r.id)}">Details</button></div>`;
+}
+function detailHTML(r) {
   const [x0, y0, x1, y1] = r.bbox;
   const sw = toWGS([x0, y0]), ne = toWGS([x1, y1]);
   const m0 = toMUTM([x0, y0], r.zone), m1 = toMUTM([x1, y1], r.zone);
   const ov = overlaps(r.wb, r);
   const rows = [
-    ['Capacity', r.mw + ' MW'], ['River', r.river], ['Promoter', r.promoter], ['District', r.district],
-    [r.cat.includes('Application') ? 'Appn no / date' : 'Licence no / issued', [r.licNo, r.date].filter(Boolean).join(' / ')],
-    ['Valid until', r.validity ? r.validity + (r.lapsed ? ' <span class="warn">(validity passed)</span>' : '') : ''],
-    ['COD', r.cod],
-  ].filter(x => x[1] && !String(x[1]).startsWith('0000'));
-  return `<div class="pop"><h3>${esc(r.name)}</h3><span class="tag" style="background:${COL[r.cat]};color:${r.cat === 'Generation Application' ? '#101418' : '#fff'}">${esc(r.cat)} · ${esc(r.size)}</span>${r.isNew ? ` ${NEWTAG} <span style="font-size:12px;color:#5b6670">first seen on DoED ${esc(r.firstSeen)}</span>` : ''}
-  ${r.ibn ? `<div class="ibn"><b>IBN-facilitated project</b><br>${esc(r.ibnName)}<br>Status: ${esc(r.ibnStatus)} · ${esc(r.ibnRemark)}${r.ibnNote ? `<br><i>${esc(r.ibnNote)}</i>` : ''}</div>` : ''}
-  <table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${k === 'Valid until' ? v : esc(v)}</td></tr>`).join('')}</table>
-  <div class="shift">Datum correction applied: ${Math.round(r.shift)} m</div>
-  <table>
-   <tr><td>DoED (Nepal 1981)</td><td>N ${esc(r.raw[0])} – ${esc(r.raw[1])}<br>E ${esc(r.raw[2])} – ${esc(r.raw[3])}</td></tr>
-   <tr><td>WGS84 SW / NE</td><td>${fmt(sw[1],6)}, ${fmt(sw[0],6)}<br>${fmt(ne[1],6)}, ${fmt(ne[0],6)}</td></tr>
-   <tr><td>MUTM ${r.zone}° E,N</td><td>SW ${fmt(m0[0],1)}, ${fmt(m0[1],1)}<br>NE ${fmt(m1[0],1)}, ${fmt(m1[1],1)}</td></tr>
-  </table>
-  ${paHTML(r)}
-  ${gridHTML(r)}
-  <b>Overlaps (${ov.filter(o => !isCancelled(o.cat)).length} active)</b>${ovList(ov)}
-  ${r.remarks && r.remarks !== r.cod ? `<p style="font-size:12px;color:#5b6670;margin:6px 0 0">${esc(r.remarks)}</p>` : ''}
-  <div class="dl"><b>Download this boundary</b>
-   <label for="dlf">Format <select id="dlf"><option value="kml">KML (Google Earth)</option><option value="geojson">GeoJSON (QGIS / ArcGIS)</option><option value="csv">CSV corner coordinates</option></select></label>
+    ['Capacity', esc(r.mw) + ' MW'], ['River', esc(r.river)], ['Promoter', esc(r.promoter)], ['Address', esc(r.address)], ['District', esc(r.district)],
+    [r.cat.includes('Application') ? 'Application no / date' : 'Licence no / issued', esc([r.licNo, r.date].filter(x => x && !String(x).startsWith('0000')).join(' / '))],
+    ['Valid until', r.validity && !r.validity.startsWith('0000') ? esc(r.validity) + (r.lapsed ? ' <span class="warn">(validity passed)</span>' : '') : ''],
+    ['COD', r.cod && r.cod !== r.remarks ? esc(r.cod) : ''],
+    ['First seen on DoED', r.firstSeen ? esc(r.firstSeen) + (r.isNew ? ' ' + NEWTAG : '') : ''],
+  ].filter(x => x[1]);
+  let screen = '';
+  if (PA.length) {
+    const h = protectedHits(r.wb);
+    screen += kvt([['Protected area', h.length ? h.map(({ a, pct }) => `<span class="warn">${esc(a.label)}</span> (${esc(a.type)}, ${pct >= 99 ? 'whole box inside' : pct > 0 ? '≈ ' + pct + '% of box' : 'edge only'})`).join('<br>') : 'None mapped in this box']]);
+  }
+  if (GS.length || GL.length) {
+    const g = nearestGrid(r), km = d => d < 10 ? d.toFixed(1) : Math.round(d);
+    screen += kvt([['Nearest substation', g.bs ? `${esc(g.bs.n || 'Unnamed')} (${esc(kvTxt(g.bs.kv))}), ${km(g.bsd)} km` : 'none mapped'],
+                   ['Nearest line ≥ 132 kV', g.bl ? `${esc(g.bl.n || 'Unnamed')} (${esc(kvTxt(g.bl.kv))}), ${km(g.bld)} km` : 'none mapped']]);
+  }
+  return `<div class="det"><div class="chips" style="margin-top:10px">${catChip(r)}${r.ibn ? '<span class="chip ibn">IBN</span>' : ''}</div>
+  ${r.ibn ? `<div class="ibnbox"><b>IBN-facilitated project</b><br>${esc(r.ibnName)}<br>Status: ${esc(r.ibnStatus)} · ${esc(r.ibnRemark)}${r.ibnNote ? `<br><i>${esc(r.ibnNote)}</i>` : ''}</div>` : ''}
+  <h4>Licence</h4>${kvt(rows)}
+  ${r.remarks && r.remarks !== r.cod ? `<div class="small">${esc(r.remarks)}</div>` : ''}
+  <h4>Position</h4><div class="shift">Datum correction applied: ${Math.round(r.shift)} m</div>
+  ${kvt([['DoED (Nepal 1981)', `N ${esc(r.raw[0])} – ${esc(r.raw[1])}<br>E ${esc(r.raw[2])} – ${esc(r.raw[3])}`],
+         ['WGS84 SW / NE', `${fmt(sw[1],6)}, ${fmt(sw[0],6)}<br>${fmt(ne[1],6)}, ${fmt(ne[0],6)}`],
+         [`MUTM ${r.zone}° E, N`, `SW ${fmt(m0[0],1)}, ${fmt(m0[1],1)}<br>NE ${fmt(m1[0],1)}, ${fmt(m1[1],1)}`]])}
+  <h4>Overlapping licences (${ov.filter(o => !isCancelled(o.cat)).length} active)</h4>${ovList(ov)}
+  ${screen ? `<h4>Screening</h4>${screen}<div class="small">Straight-line distance from the licence centre. Protected-area and grid data are from OpenStreetMap (volunteer mapping), not from NEA, DNPWC or any government body; screening only.</div>` : ''}
+  <h4>Download this boundary</h4>
+  <div class="dl">
+   <label class="row" for="dlf">Format <select id="dlf"><option value="kml">KML (Google Earth)</option><option value="geojson">GeoJSON (QGIS / ArcGIS)</option><option value="csv">CSV corner coordinates</option></select></label>
    <button class="g" data-dl="wgs" data-id="${esc(r.id)}"><b>Corrected · global system</b>WGS84 (EPSG:4326), converted from DoED with EPSG:6208</button>
-   <button data-dl="local" data-id="${esc(r.id)}"><b>Uncorrected · local system</b>Nepal 1981 / Everest 1830 (EPSG:6207), DoED values as published${'' /* CSV also carries MUTM */}</button>
+   <button data-dl="local" data-id="${esc(r.id)}"><b>Uncorrected · local system</b>Nepal 1981 / Everest 1830 (EPSG:6207), DoED values as published</button>
   </div></div>`;
 }
+function showDetail(r) { openPanel(r.name, detailHTML(r), r); }
 function select(r, fly = true) {
   sel = r;
   if (fly) map.fitBounds(r.poly.getBounds(), { maxZoom: 14, padding: [40, 40] });
   if (!map.hasLayer(r.poly)) corrLayer.addLayer(r.poly);
   if (!map.hasLayer(r.rawPoly)) r.rawPoly.addTo(map);   // always show the uncorrected box for the selected licence
-  const w = Math.max(240, Math.min(360, map.getSize().x - 60));
-  L.popup({ maxWidth: w, minWidth: Math.min(280, w), maxHeight: map.getSize().y - 40, autoPanPadding: [20, 20] }).setLatLng([r.wb[3], (r.wb[0] + r.wb[2]) / 2]).setContent(popupHTML(r)).openOn(map);
+  L.popup({ maxWidth: 280, minWidth: 230, autoPanPadding: [20, 20] }).setLatLng([r.wb[3], (r.wb[0] + r.wb[2]) / 2]).setContent(popupHTML(r)).openOn(map);
+  if (panelFor && typeof panelFor === 'object') showDetail(r);   // details already open: follow the selection
   try { history.replaceState(null, '', '#' + r.id); } catch {}
   document.querySelectorAll('.item.sel').forEach(e => e.classList.remove('sel'));
   document.querySelector(`.item[data-id="${CSS.escape(r.id)}"]`)?.classList.add('sel');
@@ -407,8 +525,9 @@ function select(r, fly = true) {
 map.on('popupclose', () => { if (sel && !$('raw').checked) map.removeLayer(sel.rawPoly); });
 const byId = Object.fromEntries(recs.map(r => [r.id, r]));
 document.addEventListener('click', e => {
+  const dt = e.target.closest('[data-detail]'); if (dt) { const r = byId[dt.dataset.detail]; if (r) showDetail(r); return; }
   const go = e.target.closest('[data-go]'); if (go) { const r = byId[go.dataset.go]; if (r) select(r); return; }
-  const it = e.target.closest('.item'); if (it) { select(byId[it.dataset.id]); return; }
+  const it = e.target.closest('.item'); if (it) { select(byId[it.dataset.id]); if (innerWidth < 700) toggleSide(false); return; }
   if (e.target.id === 'more') { limit += 200; renderList(); }
 });
 
@@ -426,14 +545,13 @@ map.on('click', e => {
   if (pick.length < 2) return;
   const b = L.latLngBounds(pick); pick = null; $('hint').style.display = 'none'; $('area').classList.remove('on');
   if (areaRect) map.removeLayer(areaRect);
-  areaRect = L.rectangle(b, { color: '#ffd84a', weight: 3, dashArray: '8 6', fillOpacity: .08 }).addTo(map);
+  areaRect = L.rectangle(b, { color: '#1d5fbf', weight: 2.5, dashArray: '8 6', fillOpacity: .06 }).addTo(map);
   const wb = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
   const ov = overlaps(wb);
   const sw = proj4('WGS84', 'NEPAL1981', [wb[0], wb[1]]), ne = proj4('WGS84', 'NEPAL1981', [wb[2], wb[3]]);
   const dms = v => { const d = Math.floor(v), m = Math.floor((v - d) * 60), s = Math.round(((v - d) * 60 - m) * 60); return `${d}° ${String(m).padStart(2,'0')}' ${String(s).padStart(2,'0')}"`; };
-  L.popup({ maxWidth: 360 }).setLatLng(b.getNorthEast()).setContent(`<div class="pop"><h3>Area check</h3>
-   <table><tr><td>In DoED datum</td><td>N ${dms(sw[1])} – ${dms(ne[1])}<br>E ${dms(sw[0])} – ${dms(ne[0])}</td></tr></table>
-   <b>${ov.length} licence${ov.length === 1 ? '' : 's'} overlap this area</b>${ovList(ov)}</div>`).openOn(map);
+  openPanel('Area check', `<div class="det"><h4>Area in DoED datum</h4>${kvt([['Latitude', `N ${dms(sw[1])} – ${dms(ne[1])}`], ['Longitude', `E ${dms(sw[0])} – ${dms(ne[0])}`]])}
+    <h4>${ov.length} licence${ov.length === 1 ? '' : 's'} overlap this area</h4>${ovList(ov)}</div>`, 'area');
 });
 
 // ---------- Export ----------
@@ -495,35 +613,34 @@ document.addEventListener('click', e => {
   downloadOne(r, b.dataset.dl, document.getElementById('dlf')?.value || 'kml');
 });
 
-// ---------- Data issues ----------
-$('qab').onclick = () => {
-  const q = $('qa'); q.hidden = q.dataset.v === 'qa' ? !q.hidden : false; q.dataset.v = 'qa';
-  q.innerHTML = `<div class="note"><b>${bad.length} DoED records could not be plotted</b> (coordinates missing or a likely typo, such as a degree off by one). They are left off the map rather than drawn in the wrong place.</div>` +
-    bad.map(r => `<div class="note">• <b>${esc(r.name)}</b> (${esc(r.cat)}): N ${esc(r.raw[0])} – ${esc(r.raw[1])}, E ${esc(r.raw[2])} – ${esc(r.raw[3])}</div>`).join('') +
-    `<div class="note">• <b>Dolma solar project (245 MW)</b> (IBN letter): no coordinates given.</div>`;
-};
-
-// ---------- DoED updates (daily automatic check, see scrape_doed.ps1 / register_daily_check.ps1) ----------
+// ---------- DoED updates and data issues (in the right panel) ----------
 const CHECKS = window.CHANGES?.checks || [];
 const lastCheck = CHECKS[0]?.checked || window.DOED.checked || window.DOED.scraped;
 const newCount = recs.filter(r => r.isNew).length;
-$('newN').textContent = newCount ? `(${newCount})` : '(none yet)';
-$('updb').textContent = newCount ? `DoED updates (${newCount} new)` : 'DoED updates';
+$('newN').textContent = newCount ? `(${newCount})` : '';
+if (newCount) $('updb').innerHTML = `Updates <span class="badge">${newCount}</span>`;
+function issuesHTML() {
+  return `<div class="note" style="padding:0"><b>${bad.length} DoED records could not be plotted</b> (coordinates missing or a likely typo, such as a degree off by one). They are left off the map rather than drawn in the wrong place.</div>` +
+    bad.map(r => `<div class="note" style="padding:4px 0">• <b>${esc(r.name)}</b> (${esc(r.cat)}): N ${esc(r.raw[0])} – ${esc(r.raw[1])}, E ${esc(r.raw[2])} – ${esc(r.raw[3])}</div>`).join('') +
+    `<div class="note" style="padding:4px 0">• <b>Dolma solar project (245 MW)</b> (IBN letter): no coordinates given.</div>`;
+}
 $('updb').onclick = () => {
-  const q = $('qa'); q.hidden = q.dataset.v === 'upd' ? !q.hidden : false; q.dataset.v = 'upd';
+  if (panelFor === 'upd') { closePanel(); return; }
   const recent = CHECKS.filter(c => daysAgo(c.checked.slice(0, 10)) <= NEW_DAYS);
   const row = (o, sign) => { const live = byId[o.id] && byId[o.id].name === o.name && byId[o.id].wgs; return `<div class="note">${sign} ${live ? `<a data-go="${esc(o.id)}">${esc(o.name)}</a>` : `<b>${esc(o.name)}</b>`} · ${esc(o.cat)} · ${esc(o.mw)} MW${o.district ? ' · ' + esc(o.district) : ''}${o.fields ? ` <i>(changed: ${esc(o.fields.join(', '))})</i>` : ''}</div>`; };
-  q.innerHTML = `<div class="note"><b>Last checked DoED: ${esc(lastCheck)}</b>. The site is re-read automatically once a day; new licences are marked ${NEWTAG} for ${NEW_DAYS} days. A licence that moves stage (for example survey application to survey licence) shows as removed from one list and added to the other.</div>`
+  openPanel('DoED updates', `<div class="upd"><div class="note" style="margin-top:10px">Last checked <b>${esc(lastCheck)}</b>. DoED is re-read automatically every day; new licences are marked NEW for ${NEW_DAYS} days. A licence that moves stage (for example survey application to survey licence) shows as removed from one list and added to the other.</div>`
     + (recent.length ? recent.map(c => {
-        const bad = Object.entries(c.pages || {}).filter(([, s]) => s !== 'live');
+        const failed = Object.entries(c.pages || {}).filter(([, s]) => s !== 'live');
         const n = (c.added?.length || 0) + (c.removed?.length || 0) + (c.changed?.length || 0);
-        return `<div class="note" style="border-top:1px solid var(--line)"><b>${esc(c.checked)}</b>: ${c.added?.length || 0} new, ${c.removed?.length || 0} removed, ${c.changed?.length || 0} changed${bad.length ? ` · <span class="warn">${bad.length} page(s) could not be read, previous data kept</span>` : ''}</div>`
-          + (n ? (c.added || []).map(o => row(o, '<b style="color:#5ef08a">+</b>')).join('') + (c.removed || []).map(o => row(o, '<b style="color:#ff6b6b">−</b>')).join('') + (c.changed || []).map(o => row(o, '<b style="color:#ffc93c">~</b>')).join('') : '');
-      }).join('') : '<div class="note">No checks recorded in the last 30 days yet.</div>');
+        return `<div class="day"><b>${esc(c.checked)}</b>: ${c.added?.length || 0} new, ${c.removed?.length || 0} removed, ${c.changed?.length || 0} changed${failed.length ? ` · <span style="color:var(--warn)">${failed.length} page(s) not read, previous data kept</span>` : ''}</div>`
+          + (n ? (c.added || []).map(o => row(o, '<b style="color:var(--ok)">+</b>')).join('') + (c.removed || []).map(o => row(o, '<b style="color:var(--danger)">−</b>')).join('') + (c.changed || []).map(o => row(o, '<b style="color:var(--warn)">~</b>')).join('') : '');
+      }).join('') : '<div class="note">No checks recorded in the last 30 days yet.</div>')
+    + `<h4 style="font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-3);margin:18px 0 6px">Data issues</h4>${issuesHTML()}</div>`, 'upd');
+  $('updb').classList.add('on');
 };
-$('src').innerHTML = `Source: <a href="https://doed.gov.np" target="_blank" rel="noopener">doed.gov.np</a> licence tables, last checked ${esc(lastCheck)} (checked automatically every day). Boundaries transformed with EPSG:6208 (Δx 293.17, Δy 726.18, Δz 245.36 m). Not an official DoED record; verify before legal use.`;
-for (const id of ['q', 'raw', 'sort', 'ibnOnly', 'newOnly', 'size']) $(id).addEventListener('input', () => { limit = 200; filter(); });
-$('cats').addEventListener('change', () => { limit = 200; filter(); });
+$('src').innerHTML = `Source: <a href="https://doed.gov.np" target="_blank" rel="noopener">doed.gov.np</a>, checked daily (last ${esc(lastCheck)}). Transformed with EPSG:6208 (Δx 293.17, Δy 726.18, Δz 245.36 m). Not an official DoED record; verify before legal use. <a id="qab">${bad.length} records not plotted</a>`;
+$('qab').onclick = () => openPanel('Data issues', `<div style="margin-top:10px">${issuesHTML()}</div>`, 'qa');
+for (const id of ['q', 'sort', 'ibnOnly', 'newOnly', 'size']) $(id).addEventListener('input', () => { limit = 200; filter(); });
 filter();
 const h = decodeURIComponent(location.hash.slice(1)); if (byId[h]?.wgs) select(byId[h]);
 }

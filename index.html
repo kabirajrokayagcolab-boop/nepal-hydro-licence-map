@@ -153,6 +153,22 @@ select{height:32px;border:1px solid var(--line-2);border-radius:8px;padding:0 8p
 .ft th,.ft td{padding:2px 4px;text-align:right;border-bottom:1px solid var(--line)}
 .ft th{color:var(--text-3);font-weight:500}.ft td:first-child{text-align:left;color:var(--text-3)}
 .prof{width:100%;height:auto;display:block;margin:6px 0}
+.ttabs{display:flex;gap:2px;margin:8px 0 0;border-bottom:1px solid var(--line)}
+.ttabs button{border:0;background:none;padding:8px 10px;font:500 12.5px var(--font);color:var(--text-3);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer}
+.ttabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+.pop .pbtns{gap:6px;margin-top:8px;flex-wrap:nowrap}
+a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.ibtn.back{text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
+body.proj .search,body.proj #kpis,body.proj #updb{display:none}
+body.proj .title{flex:1}
+body.proj #side>:not(.projside){display:none!important}
+body.proj .projside{display:flex;flex-direction:column;height:100%;min-height:0}
+body.proj .side:not(.closed){width:350px}body.proj .panel:not(.closed){width:420px}
+.rvt{width:100%;border-collapse:collapse;font-size:11.5px;margin:6px 0}
+.rvt td,.rvt th{padding:3px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.rvt td:nth-child(n+2){white-space:nowrap}.rvt th{color:var(--text-3);font-weight:500}.rvt .btn{height:24px;padding:0 6px;font-size:11px;white-space:nowrap}
+.xsv{width:100%;height:auto;display:block;margin:8px 0 2px;cursor:crosshair}
+.leaflet-tooltip.xstip{padding:1px 5px;font:600 11px var(--font);color:#5b2a8f}
 .upd .day{border-top:1px solid var(--line);padding-top:8px;margin-top:8px;color:var(--text)}
 
 @media(max-width:900px){.stats{display:none}}
@@ -463,6 +479,7 @@ function kpis() {
 }
 
 // ---------- Panels ----------
+const PROJ_ID = new URLSearchParams(location.search).get('project'); let PROJ = null;   // project page mode (?project=<id>)
 let panelFor = null;   // licence shown in the details panel, or 'upd' / 'qa'
 const invalidate = () => setTimeout(() => map.invalidateSize(), 0);
 function openPanel(title, html, key) {
@@ -495,7 +512,7 @@ function popupHTML(r) {
     ['Valid until', r.validity && !r.validity.startsWith('0000') ? esc(r.validity) + (r.lapsed ? ' <span style="color:var(--danger)">(passed)</span>' : '') : '']].filter(x => x[1]);
   return `<div class="pop"><h3>${esc(r.name)}</h3><div class="chips">${catChip(r)}${r.isNew ? NEWTAG : ''}${r.ibn ? '<span class="chip ibn">IBN</span>' : ''}</div>
     ${kvt(rows)}<div class="shiftline">Moved <b>${Math.round(r.shift)} m</b> from the uncorrected position</div>
-    <button class="btn primary" data-detail="${esc(r.id)}">Details</button></div>`;
+    <div class="row pbtns"><button class="btn primary" data-detail="${esc(r.id)}">Details</button><a class="btn pc" href="?project=${encodeURIComponent(r.id)}" target="_blank" rel="noopener" title="Open this project in a new tab with all details and tools">Project check ↗</a></div></div>`;
 }
 function detailHTML(r) {
   const [x0, y0, x1, y1] = r.bbox;
@@ -529,8 +546,8 @@ function detailHTML(r) {
          [`MUTM ${r.zone}° E, N`, `SW ${fmt(m0[0],1)}, ${fmt(m0[1],1)}<br>NE ${fmt(m1[0],1)}, ${fmt(m1[1],1)}`]])}
   <h4>Overlapping licences (${ov.filter(o => !isCancelled(o.cat)).length} active)</h4>${ovList(ov)}
   ${screen ? `<h4>Screening</h4>${screen}<div class="small">Straight-line distance from the licence centre. Protected-area and grid data are from OpenStreetMap (volunteer mapping), not from NEA, DNPWC or any government body; screening only.</div>` : ''}
-  <h4>Head and catchment</h4>
-  <button class="btn primary" data-toolat="${esc(r.id)}">Check head and catchment in this licence</button>
+  <h4>Head, catchment, flow and cross-sections</h4>
+  ${PROJ ? '' : `<a class="btn primary" href="?project=${encodeURIComponent(r.id)}" target="_blank" rel="noopener">Open project check page ↗</a> `}<button class="btn" data-toolat="${esc(r.id)}">Place headworks in this licence</button>
   <h4>Download this boundary</h4>
   <div class="dl">
    <label class="row" for="dlf">Format <select id="dlf"><option value="kml">KML (Google Earth)</option><option value="geojson">GeoJSON (QGIS / ArcGIS)</option><option value="csv">CSV corner coordinates</option></select></label>
@@ -546,7 +563,7 @@ function select(r, fly = true) {
   if (!map.hasLayer(r.rawPoly)) r.rawPoly.addTo(map);   // always show the uncorrected box for the selected licence
   L.popup({ maxWidth: 280, minWidth: 230, autoPanPadding: [20, 20] }).setLatLng([r.wb[3], (r.wb[0] + r.wb[2]) / 2]).setContent(popupHTML(r)).openOn(map);
   if (panelFor && typeof panelFor === 'object') showDetail(r);   // details already open: follow the selection
-  try { history.replaceState(null, '', '#' + r.id); } catch {}
+  if (!PROJ) try { history.replaceState(null, '', '#' + r.id); } catch {}
   document.querySelectorAll('.item.sel').forEach(e => e.classList.remove('sel'));
   document.querySelector(`.item[data-id="${CSS.escape(r.id)}"]`)?.classList.add('sel');
 }
@@ -765,9 +782,9 @@ function flowHTML(c) {
   h += `<details class="fl"${W && FL.mwi ? ' open' : ''}><summary><b>WECS/DHM 1990 (ungauged)</b></summary>`;
   if (!W) h += `<div class="small">Not set up yet. The regression coefficient tables from the WECS/DHM (1990) report have to be added to the site first (file data/wecs_dhm.js). Then this section gives mean monthly flows and the flow-duration curve for any catchment, from its area below 3,000 m and the monsoon wetness index.</div>`;
   else {
-    const mwi = parseFloat(FL.mwi), X = { A, A3000: (c.area - c.a3) / 1e6 + (W.addOne ? 1 : 0), MWI: mwi };
+    const mwi = parseFloat(FL.mwi), add = W.addOne ? 1 : 0, X = { A, A3000: (c.area - c.a3) / 1e6 + add, A5000: (c.area - c.a5) / 1e6 + add, MWI: mwi };
     const ev = e => { let q = e.C; for (const [k, p] of Object.entries(e.a || {})) q *= X[k] ** p; return q; };
-    h += `<div class="small">${esc(W.source || 'WECS/DHM (1990)')}. Area below 3,000 m: ${nf((c.area - c.a3) / 1e6, 1)} km².</div>
+    h += `<div class="small">${esc(W.source || 'WECS/DHM (1990)')}. Area below 3,000 m: ${nf((c.area - c.a3) / 1e6, 1)} km² · below 5,000 m: ${nf((c.area - c.a5) / 1e6, 1)} km².</div>
       <div class="inp"><label for="flmwi">Monsoon wetness index at the site (mm), from the report's isohyet map</label><input type="number" id="flmwi" data-fl="mwi" min="0" value="${esc(FL.mwi)}"></div>`;
     if (mwi > 0) {
       if (W.monthly) { const v = MONTHS.map(m => W.monthly[m] ? ev(W.monthly[m]) : null); h += monthTable([['Site', v, true]]); const ok = v.filter(x => x != null); if (ok.length === 12) h += `<div class="small">Mean annual flow ≈ <b>${fq(ok.reduce((s, q) => s + q, 0) / 12)} m³/s</b></div>`; }
@@ -781,7 +798,8 @@ let hwM = null, phM = null, cpM = null, catPoly = null, profLine = null;
 const ptIcon = (cls, t) => L.divIcon({ className: '', html: `<div class="pt ${cls}">${t}</div>`, iconSize: [24, 24], iconAnchor: [12, 12] });
 function setMode(m) {
   T.mode = m; document.querySelector('.mapwrap').classList.toggle('picking', !!m);
-  $('hint').textContent = m === 'hw' ? 'Click the tentative headworks (intake) location' : m === 'ph' ? 'Click the tentative powerhouse location' : m === 'cp' ? 'Click any point on a river to outline its catchment' : 'Click two opposite corners of the area';
+  $('hint').textContent = m === 'hw' ? 'Click the tentative headworks (intake) location' : m === 'ph' ? 'Click the tentative powerhouse location' : m === 'cp' ? 'Click any point on a river to outline its catchment' : m === 'xs' ? 'Click points along the section line · Esc or Done to finish' : 'Click two opposite corners of the area';
+  if (m === 'xs') map.doubleClickZoom.disable(); else map.doubleClickZoom.enable();
   $('hint').style.display = m ? 'block' : 'none';
   if (m) { map.closePopup(); if (pick) { pick = null; $('area').classList.remove('on'); } }
   renderTool();
@@ -918,17 +936,20 @@ function powerText() {
   const Hn = H * (1 - T.loss / 100), kW = 9.81 * Q * Hn * T.eta / 100;
   return `Net head ≈ <b>${nf(Hn)} m</b> → installed capacity ≈ <b>${kW >= 1000 ? nf(kW / 1000, 2) + ' MW' : nf(kW) + ' kW'}</b>`;
 }
+const toolTabs = () => `<div class="ttabs" role="tablist"><button role="tab" data-ttab="hc" class="${T.tab !== 'xs' ? 'on' : ''}">Head, catchment &amp; flow</button><button role="tab" data-ttab="xs" class="${T.tab === 'xs' ? 'on' : ''}">Cross-section</button></div>`;
 function renderTool() {
   if (panelFor !== 'tool') return;
+  if (T.tab === 'xs') { $('pbody').innerHTML = toolTabs() + xsHTML(); return; }
   const pt = (k, label, cls, letter) => { const p = T[k], on = T.mode === k;
     return `<div class="step${on ? ' on' : ''}"><div class="sh"><b><span class="pt s ${cls}">${letter}</span> ${label}</b><button class="btn${on ? ' on' : ''}" data-tmode="${k}">${on ? 'Cancel' : p ? 'Move' : 'Place on map'}</button></div>
-      ${p ? `<div class="small">Elevation ${p.elev == null && p.dem === undefined ? '<b>…</b>' : `<input type="number" data-elev="${k}" value="${p.elev ?? ''}" aria-label="${label} elevation in metres" style="width:76px;height:24px"> m <span>${p.manual ? `(your value; DEM ${nf(p.dem)} m)` : '(from DEM, edit to use a surveyed value)'}</span>`} · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</div>
-      ${p.rough > 120 && !p.manual ? `<div class="small" style="color:var(--warn)">Steep, narrow ground here (${nf(p.rough)} m of relief within 70 m): the elevation model often misses the gorge floor, so this value may be far too high. Check it against a topo map.</div>` : ''}
+      ${p ? `<div class="small">Elevation ${p.elev == null && p.dem === undefined ? '<b>…</b>' : `<input type="number" data-elev="${k}" value="${p.elev ?? ''}" aria-label="${label} elevation in metres" style="width:76px;height:24px"> m <span>${p.manual ? `(your value; DEM ${nf(p.dem)} m)` : p.src === 'bed' ? `(riverbed profile, spikes removed; DEM spot ${nf(p.dem)} m)` : '(from DEM, edit to use a surveyed value)'}</span>`} · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</div>
+      ${p.rough > 120 && !p.manual && !p.src ? `<div class="small" style="color:var(--warn)">Steep, narrow ground here (${nf(p.rough)} m of relief within 70 m): the elevation model often misses the gorge floor, so this value may be far too high. Check it against a topo map.</div>` : ''}
       <div class="small">${p.snapped ? `On ${esc(p.river || 'a mapped river')}` : 'Not on a mapped river'}${p.lic.length ? ` · inside ${p.lic.map(r => `<a data-go="${esc(r.id)}">${esc(r.name)}</a>`).join(', ')}` : ' · not inside an active licence'}</div>` : `<div class="small">${on ? 'Click the map, or drag the marker later to adjust.' : 'Not placed yet'}</div>`}</div>`; };
   const H = T.hw?.elev != null && T.ph?.elev != null ? T.hw.elev - T.ph.elev : null;
   const straight = T.hw && T.ph ? dist([T.hw.lng, T.hw.lat], [T.ph.lng, T.ph.lat]) : null;
   const pr = T.prof, c = T.cat;
-  let html = `<div class="tool det">
+  let html = toolTabs() + `<div class="tool det">
+    ${PROJ ? projInsideHTML() : ''}
     <div class="small" style="margin-top:10px">Place a tentative headworks and powerhouse to get the head and river profile, or outline the catchment above any point. Points snap to the nearest mapped river (within 300 m).</div>
     <label class="tog" style="margin:8px 0 0"><input type="checkbox" id="tsnap" ${T.snap ? 'checked' : ''}> <span>Snap points to the nearest river</span></label>
     ${pt('hw', 'Headworks (intake)', 'pt-h', 'H')}${pt('ph', 'Powerhouse', 'pt-p', 'P')}
@@ -948,7 +969,7 @@ function renderTool() {
       <div class="inp"><label for="tloss">Head loss (% of gross)</label><input type="number" id="tloss" min="0" max="90" value="${T.loss}"></div>
       ${c ? `<div class="inp"><label for="tsy">Q from specific runoff (l/s/km²) × catchment</label><span><input type="number" id="tsy" min="0" value="${esc(T.sy)}" style="width:64px"> <button class="btn" id="tsyb">Use</button></span></div>` : ''}
       <div class="small" id="tpow" style="color:var(--text-2);margin-top:4px">${powerText()}</div>
-      <div class="small">P = 9.81 × Q × net head × efficiency. Choose Q from your own hydrology (for example a flow-duration exceedance); this tool does not estimate river flow.</div>`;
+      <div class="small">P = 9.81 × Q × net head × efficiency. Choose Q from your own hydrology (for example a flow-duration exceedance), or from the river flow section below the catchment.</div>`;
   }
   html += `<h4>Catchment</h4><div class="row"><button class="btn" data-tcat="hw" ${T.hw ? '' : 'disabled'}>At the headworks</button><button class="btn${T.mode === 'cp' ? ' on' : ''}" data-tmode="cp">${T.mode === 'cp' ? 'Cancel' : 'At any point'}</button></div>`;
   if (c) html += `<div class="small" style="margin-top:6px">Outlet: ${esc(c.label)}${c.river ? ' on ' + esc(c.river) : ''} · ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} · ${nf(c.elev)} m</div>
@@ -971,6 +992,7 @@ function openTool() { openPanel('Project check', '', 'tool'); $('toolb').classLi
 $('toolb').onclick = () => panelFor === 'tool' ? closePanel() : openTool();
 map.on('click', e => {
   if (!T.mode) return;
+  if (T.mode === 'xs') { XS.pts.push([e.latlng.lat, e.latlng.lng]); drawXS(); computeXS(); return; }
   const m = T.mode; setMode(null);
   if (m === 'cp') runCatchment(e.latlng.lat, e.latlng.lng, 'Selected point');
   else { placePoint(m, e.latlng); if (m === 'hw' && !T.ph) setMode('ph'); }
@@ -1008,6 +1030,215 @@ function toolDownload(kind) {
   if (kind === 'gj') save(`catchment_${stamp}.geojson`, JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: pr, geometry: coords.length === 1 ? { type: 'Polygon', coordinates: coords } : { type: 'MultiPolygon', coordinates: coords.map(r => [r]) } }] }), 'application/geo+json');
   else save(`catchment_${stamp}.kml`, `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Catchment ${stamp}</name><Style id="c"><LineStyle><color>ff8a8a0e</color><width>2</width></LineStyle><PolyStyle><color>338a8a0e</color></PolyStyle></Style><Placemark><name>Catchment (${pr.area_km2} km²)</name><styleUrl>#c</styleUrl><ExtendedData>${Object.entries(pr).map(([k, v]) => `<Data name="${k}"><value>${esc(v)}</value></Data>`).join('')}</ExtendedData><MultiGeometry>${coords.map(r => `<Polygon><outerBoundaryIs><LinearRing><coordinates>${r.map(p => p.join(',')).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon>`).join('')}</MultiGeometry></Placemark></Document></kml>`, 'application/vnd.google-earth.kml+xml');
 }
+// ---------- Cross-section along a drawn line ----------
+const XS = { pts: [], prof: null, busy: false, job: 0, err: '', level: '' };
+const xsLayer = L.layerGroup().addTo(map); let xsHover = null;
+const kmTxt = m => m < 1000 ? nf(m) + ' m' : nf(m / 1000, 2) + ' km';
+const niceStep = (span, n) => { const raw = span / n, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p; };
+function drawXS() {
+  xsLayer.clearLayers(); xsHover = null;
+  if (!XS.pts.length) return;
+  L.polyline(XS.pts, { color: '#7a3db8', weight: 3, opacity: .9, interactive: false }).addTo(xsLayer);
+  XS.pts.forEach((p, i) => { const m = L.circleMarker(p, { radius: 4, color: '#fff', weight: 1.5, fillColor: '#7a3db8', fillOpacity: 1, interactive: false }).addTo(xsLayer);
+    if (i === 0 || i === XS.pts.length - 1) m.bindTooltip(i === 0 ? 'A' : 'B', { permanent: true, direction: 'top', offset: [0, -4], className: 'xstip' }); });
+}
+async function computeXS() {
+  const job = ++XS.job; XS.err = '';
+  if (XS.pts.length < 2) { XS.prof = null; renderTool(); return; }
+  const seg = []; let L = 0;
+  for (let i = 1; i < XS.pts.length; i++) { const d = dist([XS.pts[i - 1][1], XS.pts[i - 1][0]], [XS.pts[i][1], XS.pts[i][0]]); seg.push(d); L += d; }
+  const z = L < 3e3 ? 14 : L < 15e3 ? 13 : L < 50e3 ? 12 : L < 150e3 ? 11 : 10;
+  const N = Math.max(2, Math.min(800, Math.round(L / pxSize(XS.pts[0][0], z))));
+  const samp = []; let si = 0, acc = 0;
+  for (let k = 0; k <= N; k++) {
+    const d = L * k / N;
+    while (si < seg.length - 1 && d > acc + seg[si]) { acc += seg[si]; si++; }
+    const t = seg[si] ? Math.min(1, Math.max(0, (d - acc) / seg[si])) : 0, a = XS.pts[si], b = XS.pts[si + 1];
+    samp.push([d, a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+  }
+  const px = samp.map(([, la, ln]) => toPx(la, ln, z).map(v => v - .5)), keys = new Set();
+  px.forEach(([x, y]) => { for (const dx of [0, 1]) for (const dy of [0, 1]) keys.add(`${Math.floor((Math.floor(x) + dx) / 256)},${Math.floor((Math.floor(y) + dy) / 256)}`); });
+  XS.busy = true; renderTool();
+  const tiles = {};
+  await Promise.all([...keys].map(async k => { const [tx, ty] = k.split(',').map(Number); tiles[k] = await demTile(z, tx, ty); }));
+  if (job !== XS.job) return;
+  XS.busy = false;
+  const at = (ix, iy) => { const t = tiles[`${Math.floor(ix / 256)},${Math.floor(iy / 256)}`]; return t ? t[(iy & 255) * 256 + (ix & 255)] : NaN; };
+  const pts = samp.map(([d, la, ln], i) => { const [x, y] = px[i], x0 = Math.floor(x), y0 = Math.floor(y), wx = x - x0, wy = y - y0;
+    const e = (at(x0, y0) * (1 - wx) + at(x0 + 1, y0) * wx) * (1 - wy) + (at(x0, y0 + 1) * (1 - wx) + at(x0 + 1, y0 + 1) * wx) * wy;
+    return [d, e, la, ln]; });
+  if (pts.every(p => !isFinite(p[1]))) { XS.err = 'Elevation tiles could not be loaded. Check the internet connection.'; XS.prof = null; }
+  else { const verts = [0]; seg.reduce((s, d) => (verts.push(s + d), s + d), 0); XS.prof = { pts, L, z, verts, step: L / N, cross: xsRiverCrossings(seg) }; }
+  renderTool();
+}
+function xsRiverCrossings(seg) {   // where the drawn line crosses OpenStreetMap rivers: [{ d, name }]
+  const out = []; let acc = 0;
+  for (let i = 1; i < XS.pts.length; i++) {
+    const [ay, ax] = XS.pts[i - 1], [by, bx] = XS.pts[i], bb = [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+    for (const rv of RV) {
+      if (rv.bb[2] < bb[0] || rv.bb[0] > bb[2] || rv.bb[3] < bb[1] || rv.bb[1] > bb[3]) continue;
+      for (let j = 1; j < rv.g.length; j++) {
+        const [cx, cy] = rv.g[j - 1], [dx, dy] = rv.g[j], den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx); if (!den) continue;
+        const t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den, u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den;
+        if (t >= 0 && t <= 1 && u >= 0 && u <= 1) out.push({ d: acc + t * seg[i - 1], name: rv.n || rv.ne || 'stream' });
+      }
+    }
+    acc += seg[i - 1];
+  }
+  return out.sort((p, q) => p.d - q.d);
+}
+const XW = 360, XH = 190, XL = 44, XR = 10, XT = 12, XB = 28;
+function xsSVG(p) {
+  const es = p.pts.map(q => q[1]).filter(isFinite), lv = parseFloat(XS.level);
+  let e0 = Math.min(...es), e1 = Math.max(...es); if (isFinite(lv)) { e0 = Math.min(e0, lv); e1 = Math.max(e1, lv); }
+  const span = Math.max(10, e1 - e0); e0 -= span * .04; e1 += span * .04;
+  const X = d => XL + d / p.L * (XW - XL - XR), Y = e => XT + (1 - (e - e0) / (e1 - e0)) * (XH - XT - XB);
+  const line = p.pts.filter(q => isFinite(q[1])).map(([d, e], i) => `${i ? 'L' : 'M'}${X(d).toFixed(1)},${Y(e).toFixed(1)}`).join('');
+  const ys = niceStep(e1 - e0, 4), xs = niceStep(p.L, 4); let g = '';
+  for (let v = Math.ceil(e0 / ys) * ys; v <= e1; v += ys) g += `<line x1="${XL}" x2="${XW - XR}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#e4e9f0"/><text x="${XL - 4}" y="${(Y(v) + 3).toFixed(1)}" text-anchor="end">${nf(v)}</text>`;
+  for (let v = 0; v <= p.L + 1e-6; v += xs) g += `<text x="${X(v).toFixed(1)}" y="${XH - 14}" text-anchor="middle">${p.L < 2000 ? nf(v) : nf(v / 1000, xs < 1000 ? 1 : 0)}</text>`;
+  const vx = p.verts.slice(1, -1).map(d => `<line x1="${X(d).toFixed(1)}" x2="${X(d).toFixed(1)}" y1="${XT}" y2="${XH - XB}" stroke="#b9a3d6" stroke-dasharray="3 3"/>`).join('');
+  const ve = (p.L / (XW - XL - XR)) / ((e1 - e0) / (XH - XT - XB));
+  const lvl = isFinite(lv) ? `<line x1="${XL}" x2="${XW - XR}" y1="${Y(lv).toFixed(1)}" y2="${Y(lv).toFixed(1)}" stroke="#1d5fbf" stroke-width="1.2" stroke-dasharray="5 3"/><text x="${XW - XR - 2}" y="${(Y(lv) - 3).toFixed(1)}" text-anchor="end" fill="#1d5fbf">level ${nf(lv)} m</text>` : '';
+  return `<svg class="xsv" id="xsv" viewBox="0 0 ${XW} ${XH}" role="img" aria-label="Ground profile along the drawn line" data-l="${p.L}">
+    <rect x="${XL}" y="${XT}" width="${XW - XL - XR}" height="${XH - XT - XB}" fill="#f7f8fb"/>
+    <g font-size="9.5" fill="#6b778a" font-family="Inter,Segoe UI,sans-serif">${g}
+      <text x="${XL}" y="${XH - 3}">A</text><text x="${XW - XR}" y="${XH - 3}" text-anchor="end">B</text>
+      <text x="${(XL + XW - XR) / 2}" y="${XH - 3}" text-anchor="middle">distance (${p.L < 2000 ? 'm' : 'km'}) · elevation (m) · vertical ×${nf(ve, ve < 10 ? 1 : 0)}</text></g>
+    ${vx}<path d="${line} L${X(p.L)},${XH - XB} L${X(0)},${XH - XB}Z" fill="rgba(122,61,184,.13)"/>
+    ${isFinite(lv) ? `<clipPath id="xsclip"><rect x="${XL}" y="${Y(lv).toFixed(1)}" width="${XW - XL - XR}" height="${(XH - XB - Y(lv)).toFixed(1)}"/></clipPath><path d="M${XL},${Y(lv).toFixed(1)} H${XW - XR} V${XH - XB} H${XL}Z" fill="rgba(29,95,191,.18)" clip-path="url(#xsclip)" mask="url(#xsmask)"/><mask id="xsmask"><rect x="0" y="0" width="${XW}" height="${XH}" fill="#fff"/><path d="${line} L${X(p.L)},${XH} L${X(0)},${XH}Z" fill="#000"/></mask>` : ''}
+    <path d="${line}" fill="none" stroke="#7a3db8" stroke-width="1.6"/>${lvl}
+    ${(p.cross || []).map(c => { const q = p.pts[Math.round(c.d / p.L * (p.pts.length - 1))], x = X(c.d).toFixed(1), y = isFinite(q[1]) ? Y(q[1]) : XH - XB;
+      return `<path d="M${x},${(y - 2).toFixed(1)} l-4,-7 h8z" fill="#2f6fd6"><title>${esc(c.name)}</title></path><text x="${x}" y="${(y - 12).toFixed(1)}" text-anchor="middle" font-size="9" fill="#2f6fd6" font-family="Inter,Segoe UI,sans-serif">${esc(c.name.length > 16 ? c.name.slice(0, 15) + '…' : c.name)}</text>`; }).join('')}
+    <line id="xscur" x1="0" x2="0" y1="${XT}" y2="${XH - XB}" stroke="#111a27" stroke-width=".8" visibility="hidden"/></svg>`;
+}
+function xsLevelStats(p, lv) {   // section below a water level: wetted width and deepest point
+  let w = 0, deep = -Infinity;
+  for (let i = 1; i < p.pts.length; i++) { const [d0, a] = p.pts[i - 1], [d1, b] = p.pts[i]; if (!isFinite(a) || !isFinite(b)) continue;
+    if (a < lv && b < lv) w += d1 - d0; else if (a < lv || b < lv) w += (d1 - d0) * (lv - Math.min(a, b)) / Math.abs(b - a);
+    deep = Math.max(deep, lv - Math.min(a, b)); }
+  return { w, deep };
+}
+function xsHTML() {
+  const on = T.mode === 'xs', p = XS.prof;
+  let h = `<div class="tool det"><div class="small" style="margin-top:10px">Draw a line to get the ground profile under it: across a valley for a weir or dam axis, along a headrace, tunnel or penstock route, or between any two places. Click points on the map; the profile updates after each click.</div>
+    <div class="row" style="margin-top:8px"><button class="btn${on ? ' on' : ' primary'}" data-xs="draw">${on ? 'Done' : XS.pts.length ? 'Add points' : 'Draw a line'}</button>
+    <button class="btn" data-xs="undo" ${XS.pts.length ? '' : 'disabled'}>Undo last point</button><button class="btn" data-xs="clear" ${XS.pts.length ? '' : 'disabled'}>Clear</button></div>`;
+  if (XS.busy) h += '<div class="busy">Reading elevations…</div>';
+  if (XS.err) h += `<div class="small" style="color:var(--danger)">${esc(XS.err)}</div>`;
+  if (!p) h += `<div class="small" style="margin-top:8px">${XS.pts.length === 1 ? 'Point A placed. Click the next point.' : on ? 'Click point A on the map.' : ''}</div>`;
+  else {
+    const es = p.pts.map(q => q[1]).filter(isFinite), lo = Math.min(...es), hi = Math.max(...es), a = p.pts[0][1], b = p.pts[p.pts.length - 1][1];
+    const lv = parseFloat(XS.level), ls = isFinite(lv) ? xsLevelStats(p, lv) : null;
+    h += xsSVG(p) + `<div class="small" id="xsread" style="min-height:17px">Move the pointer over the profile to see that spot on the map.</div>
+      <div class="grid2"><div><span>Length along the line</span><b>${kmTxt(p.L)}</b></div><div><span>A → B elevation</span><b>${nf(a)} → ${nf(b)} m</b></div>
+        <div><span>Lowest / highest</span><b>${nf(lo)} / ${nf(hi)} m</b></div><div><span>Drop A to B</span><b>${nf(a - b)} m · ${nf((a - b) / p.L * 100, 1)} %</b></div></div>
+      ${p.cross?.length ? `<div class="small">Crosses ${p.cross.map(c => `<b>${esc(c.name)}</b> at ${kmTxt(c.d)} (${nf(p.pts[Math.round(c.d / p.L * (p.pts.length - 1))][1])} m)`).join(', ')} <span style="color:#2f6fd6">▼</span></div>` : ''}
+      <div class="inp" style="margin-top:8px"><label for="xslev">Water or crest level (m), for a weir or dam axis</label><input type="number" id="xslev" value="${esc(XS.level)}" placeholder="${nf(lo + 20)}"></div>
+      ${ls ? `<div class="small">At ${nf(lv)} m: width across the section ≈ <b>${kmTxt(ls.w)}</b>, deepest point <b>${nf(Math.max(0, ls.deep))} m</b> below that level${ls.w === 0 ? ' (the level is below the ground everywhere on the line)' : ''}.</div>` : ''}
+      <h4>Download</h4><div class="row"><button class="btn" data-xsdl="csv">Profile CSV</button><button class="btn" data-xsdl="kml">Line KML</button><button class="btn" data-xsdl="gj">Line GeoJSON</button></div>`;
+  }
+  return h + `<div class="small" style="margin-top:14px">Elevations: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a> (SRTM-based, about 30 m cells)${p ? `, sampled every ${nf(p.step)} m` : ''}. Narrow gorges and river channels are smoothed out, so a section across a gorge reads too wide and too shallow. For screening only; confirm with survey.</div></div>`;
+}
+document.addEventListener('mousemove', e => {
+  const svg = e.target.closest?.('#xsv'); const p = XS.prof;
+  if (!svg || !p) return;
+  const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * XW, d = Math.max(0, Math.min(p.L, (x - XL) / (XW - XL - XR) * p.L));
+  const q = p.pts[Math.round(d / p.L * (p.pts.length - 1))], cur = svg.querySelector('#xscur'), cx = XL + q[0] / p.L * (XW - XL - XR);
+  cur.setAttribute('x1', cx); cur.setAttribute('x2', cx); cur.setAttribute('visibility', 'visible');
+  const rd = $('xsread'); if (rd) rd.innerHTML = `<b>${kmTxt(q[0])}</b> from A · elevation <b>${nf(q[1])} m</b> · ${q[2].toFixed(5)}, ${q[3].toFixed(5)}`;
+  if (!xsHover) xsHover = L.circleMarker([q[2], q[3]], { radius: 6, color: '#111a27', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(xsLayer); else xsHover.setLatLng([q[2], q[3]]);
+});
+document.addEventListener('mouseout', e => { if (e.target.closest?.('#xsv') && !e.relatedTarget?.closest?.('#xsv') && xsHover) { xsLayer.removeLayer(xsHover); xsHover = null; } });
+document.addEventListener('change', e => { if (e.target.id === 'xslev') { XS.level = e.target.value; renderTool(); } });
+function xsDownload(kind) {
+  const p = XS.prof; if (!p) return; const stamp = new Date().toISOString().slice(0, 10);
+  if (kind === 'csv') save(`cross_section_${stamp}.csv`, '\ufeff# Ground profile from SRTM-based AWS Terrain Tiles; WGS84 (EPSG:4326); screening only\r\ndistance_m,latitude,longitude,elevation_m\r\n'
+    + p.pts.map(([d, e, la, ln]) => `${d.toFixed(1)},${la.toFixed(6)},${ln.toFixed(6)},${isFinite(e) ? e.toFixed(1) : ''}`).join('\r\n'), 'text/csv');
+  const co = XS.pts.map(([la, ln]) => [+ln.toFixed(6), +la.toFixed(6)]);
+  if (kind === 'gj') save(`cross_section_${stamp}.geojson`, JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'Cross-section A-B', length_m: Math.round(p.L) }, geometry: { type: 'LineString', coordinates: co } }] }), 'application/geo+json');
+  if (kind === 'kml') save(`cross_section_${stamp}.kml`, `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Cross-section ${stamp}</name><Placemark><name>Cross-section A-B (${Math.round(p.L)} m)</name><Style><LineStyle><color>ffb83d7a</color><width>3</width></LineStyle></Style><LineString><tessellate>1</tessellate><coordinates>${co.map(c => c.join(',')).join(' ')}</coordinates></LineString></Placemark></Document></kml>`, 'application/vnd.google-earth.kml+xml');
+}
+document.addEventListener('click', e => {
+  const tt = e.target.closest('[data-ttab]'); if (tt) { if (T.mode === 'xs' || (tt.dataset.ttab === 'xs' && T.mode)) setMode(null); T.tab = tt.dataset.ttab; renderTool(); return; }
+  const xb = e.target.closest('[data-xs]');
+  if (xb) { const a = xb.dataset.xs;
+    if (a === 'draw') setMode(T.mode === 'xs' ? null : 'xs');
+    if (a === 'undo') { XS.pts.pop(); drawXS(); computeXS(); }
+    if (a === 'clear') { XS.pts = []; XS.prof = null; XS.level = ''; drawXS(); renderTool(); }
+    return; }
+  const xd = e.target.closest('[data-xsdl]'); if (xd) xsDownload(xd.dataset.xsdl);
+  const pn = e.target.closest('[data-pin]'); if (pn && PINS?.rivers) { const rv = PINS.rivers[+pn.dataset.pin];
+    (async () => { await placePoint('hw', L.latLng(rv.top[0], rv.top[1])); await placePoint('ph', L.latLng(rv.bot[0], rv.bot[1]));
+      for (const [k, v] of [['hw', rv.top], ['ph', rv.bot]]) if (T[k]) Object.assign(T[k], { elev: Math.round(v[2]), manual: false, src: 'bed' });
+      renderTool(); })(); }
+});
+
+// ---------- Project page (?project=<id>): one licence, its details and every tool ----------
+let PINS = null;   // inside the licence box: ground elevations and mapped rivers
+function projInsideHTML() {
+  const r = PROJ, my = (r.wb[1] + r.wb[3]) / 2, w = dist([r.wb[0], my], [r.wb[2], my]), ht = dist([r.wb[0], r.wb[1]], [r.wb[0], r.wb[3]]);
+  let h = `<h4 style="margin-top:12px">Inside this licence</h4><div class="grid2"><div><span>Box size</span><b>${nf(w / 1000, 2)} × ${nf(ht / 1000, 2)} km</b></div><div><span>Box area</span><b>${nf(w * ht / 1e6, 1)} km²</b></div>`;
+  if (!PINS) return h + '</div><div class="busy">Reading ground elevations and rivers in the box…</div>';
+  if (PINS.err) return h + `</div><div class="small" style="color:var(--danger)">${esc(PINS.err)}</div>`;
+  h += `<div><span>Ground elevation</span><b>${nf(PINS.min)} – ${nf(PINS.max)} m</b></div><div><span>Licensed capacity</span><b>${esc(r.mw)} MW</b></div></div>`;
+  if (!PINS.rivers.length) return h + '<div class="small">No mapped river runs through this box (OpenStreetMap rivers layer).</div>';
+  const mw = parseFloat(r.mw);
+  h += `<table class="rvt"><tr><th>River in the box</th><th>Length</th><th>Riverbed top → bottom</th><th>Drop</th><th></th></tr>${PINS.rivers.map((v, i) =>
+    `<tr><td>${esc(v.name)}</td><td>${nf(v.len / 1000, 1)} km</td><td>${nf(v.top[2])} → ${nf(v.bot[2])} m</td><td><b>${nf(v.top[2] - v.bot[2])} m</b></td><td><button class="btn" data-pin="${i}" title="Place the headworks at the top and the powerhouse at the bottom of this river inside the box">Use as H and P</button></td></tr>`).join('')}</table>`;
+  const main = PINS.rivers[0], drop = main.top[2] - main.bot[2];
+  if (mw > 0 && drop > 5) h += `<div class="small">To reach the licensed ${esc(r.mw)} MW using the whole ${nf(drop)} m drop of ${esc(main.name)} in the box, the plant would need about <b>${nf(mw * 1000 / (9.81 * .85 * drop * .95), 1)} m³/s</b> (85% efficiency, 5% head loss).</div>`;
+  return h + '<div class="small">Riverbed elevations are read from the elevation model at OpenStreetMap river lines (lowest cell nearby). In narrow gorges the model can read high, so treat the drop as approximate.</div>';
+}
+async function projInside(r) {
+  try {
+    const [w0, s0, e0, n0] = r.wb; let z = 13, a, b;
+    for (; z > 8; z--) { a = toPx(n0, w0, z); b = toPx(s0, e0, z); if (Math.floor(b[0] / 256) - Math.floor(a[0] / 256) < 4 && Math.floor(b[1] / 256) - Math.floor(a[1] / 256) < 4) break; }
+    const tx0 = Math.floor(a[0] / 256) - 1, ty0 = Math.floor(a[1] / 256) - 1, nx = Math.floor(b[0] / 256) - tx0 + 2, ny = Math.floor(b[1] / 256) - ty0 + 2;
+    const g = await loadGrid(z, tx0, ty0, nx, ny), ox = tx0 * 256, oy = ty0 * 256;
+    let mn = Infinity, mx = -Infinity;
+    for (let y = Math.ceil(a[1] - oy); y <= Math.floor(b[1] - oy); y++) for (let x = Math.ceil(a[0] - ox); x <= Math.floor(b[0] - ox); x++) { const v = g.dem[y * g.w + x]; if (v > -500) { if (v < mn) mn = v; if (v > mx) mx = v; } }
+    const ev = (la, ln) => { const [px, py] = toPx(la, ln, z), cx = Math.round(px - ox), cy = Math.round(py - oy); let lo = Infinity;
+      const R = Math.max(1, Math.round(60 / pxSize(la, z)));   // valley floor: lowest cell within about 60 m
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const yy = cy + dy, xx = cx + dx; if (yy < 0 || xx < 0 || yy >= g.h || xx >= g.w) continue; const v = g.dem[yy * g.w + xx]; if (v > -500 && v < lo) lo = v; } return lo; };
+    const inBox = (ln, la) => ln >= w0 && ln <= e0 && la >= s0 && la <= n0, groups = {};
+    for (const rv of RV) {
+      if (rv.bb[2] < w0 || rv.bb[0] > e0 || rv.bb[3] < s0 || rv.bb[1] > n0) continue;
+      const name = rv.n || rv.ne || 'Unnamed stream', gr = groups[name] ||= { name, len: 0, top: null, bot: null };
+      // vertices of this river line inside the box, with riverbed elevation
+      const vs = [];
+      for (let i = 0; i < rv.g.length; i++) {
+        const [ln, la] = rv.g[i]; if (!inBox(ln, la)) continue;
+        if (i && inBox(...rv.g[i - 1])) gr.len += dist(rv.g[i - 1], rv.g[i]);
+        const e = ev(la, ln); if (isFinite(e)) vs.push([la, ln, e]);
+      }
+      if (vs.length < 2) continue;
+      // a river only falls downstream: orient from the higher end, then keep a running minimum, which drops DEM spikes (gorge walls)
+      const k = Math.min(5, Math.ceil(vs.length / 3)), med = a => a.map(v => v[2]).sort((p, q) => p - q)[a.length >> 1];
+      if (med(vs.slice(0, k)) < med(vs.slice(-k))) vs.reverse();
+      let run = Math.min(...vs.slice(0, Math.min(3, vs.length)).map(v => v[2]));
+      for (const v of vs) { run = Math.min(run, v[2]); v[2] = run; }
+      const top = vs[0], bot = vs[vs.length - 1];
+      if (!gr.top || top[2] > gr.top[2]) gr.top = top;
+      if (!gr.bot || bot[2] < gr.bot[2]) gr.bot = bot;
+    }
+    PINS = { min: mn, max: mx, rivers: Object.values(groups).filter(v => v.top && v.len > 300).sort((p, q) => q.len - p.len).slice(0, 6) };
+  } catch (err) { PINS = { err: err.message || String(err) }; }
+  renderTool();
+}
+function initProject(r) {
+  PROJ = r; document.body.classList.add('proj'); document.title = `${r.name} · project check`;
+  document.querySelector('.title').innerHTML = `<b>${esc(r.name)}</b><span>${esc(r.cat)} · ${esc(r.mw)} MW · project check</span>`;
+  $('sideb').title = 'Project details'; $('sideb').setAttribute('aria-label', 'Project details');
+  $('sideb').insertAdjacentHTML('afterend', `<a class="ibtn back" href="./#${encodeURIComponent(r.id)}" title="Open the full licence map">← All licences</a>`);
+  $('side').insertAdjacentHTML('afterbegin', `<div class="projside"><div class="phead"><h2>Project details</h2><button class="x" data-close="side" aria-label="Close">×</button></div><div class="pbody">${detailHTML(r)}</div></div>`);
+  if (!map.hasLayer(r.rawPoly)) r.rawPoly.addTo(map);
+  L.polygon(r.poly.getLatLngs(), { color: COL[r.cat], weight: 3.5, fill: false, interactive: false }).addTo(map);
+  openTool();
+  if (innerWidth >= 1100) toggleSide(true);
+  setTimeout(() => { map.invalidateSize(); map.fitBounds(r.poly.getBounds(), { padding: [30, 30] }); }, 60);
+  projInside(r);
+}
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && T.mode) setMode(null); });
 document.addEventListener('change', e => {   // flow inputs: store, keep for next visit, recompute
   const k = e.target.dataset?.fl; if (!k) return;
@@ -1017,6 +1248,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-useq
 document.addEventListener('change', e => {   // typed elevation (survey / topo map) replaces the DEM value
   const k = e.target.dataset?.elev; if (!k || !T[k]) return;
   const v = parseFloat(e.target.value);
+  T[k].src = null;
   if (isFinite(v)) { T[k].elev = Math.round(v); T[k].manual = T[k].elev !== T[k].dem; } else { T[k].elev = T[k].dem; T[k].manual = false; }
   renderTool();
 });
@@ -1109,7 +1341,8 @@ $('src').innerHTML = `Source: <a href="https://doed.gov.np" target="_blank" rel=
 $('qab').onclick = () => openPanel('Data issues', `<div style="margin-top:10px">${issuesHTML()}</div>`, 'qa');
 for (const id of ['q', 'sort', 'ibnOnly', 'newOnly', 'size']) $(id).addEventListener('input', () => { limit = 200; filter(); });
 filter();
-const h = decodeURIComponent(location.hash.slice(1)); if (byId[h]?.wgs) select(byId[h]);
+if (PROJ_ID && byId[PROJ_ID]?.wgs) initProject(byId[PROJ_ID]);
+else { const h = decodeURIComponent(location.hash.slice(1)); if (byId[h]?.wgs) select(byId[h]); }
 }
 </script>
 </body>

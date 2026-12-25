@@ -342,7 +342,7 @@ const legend = L.control({ position: 'bottomleft' });
 const lgCat = ([n, c], i) => `<label><input type="checkbox" id="c${i}" data-cat="${esc(n)}" ${isCancelled(n) ? '' : 'checked'}><span class="sw${isCancelled(n) ? ' d' : ''}" style="border-color:${c};background:${c}22"></span>${esc(n.replace('Cancelled ', '').replace(' (from IBN letter)', ''))}<span class="n" id="n${i}"></span></label>`;
 const hasRef = PA.length || RV.length || GL.length || GS.length;
 legend.onAdd = () => {
-  const d = L.DomUtil.create('div', 'legend' + (innerWidth < 700 ? ' closed' : '')); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+  const d = L.DomUtil.create('div', 'legend closed'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
   d.innerHTML = `<div class="lh">Layers</div><div class="lb" id="cats">
     <h4>Licences</h4>${CATS.map((x, i) => isCancelled(x[0]) ? '' : lgCat(x, i)).join('')}
     <details><summary>Cancelled</summary>${CATS.map((x, i) => isCancelled(x[0]) ? lgCat(x, i) : '').join('')}</details>

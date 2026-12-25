@@ -49,15 +49,38 @@ $prev = if ($prevData) { @($prevData.records | Where-Object { $_.id -notlike 'ib
 $all = New-Object System.Collections.ArrayList
 $issues = New-Object System.Collections.ArrayList
 $status = [ordered]@{}
+# ---------- download: a first pass over all pages, then up to 2 later passes for pages that failed ----------
+# DoED's server often returns 500/503 for a few pages at a time; waiting a few minutes usually clears it.
+$htmlOf = @{}
+function Get-Page([string]$p, [int]$tries) {
+  for ($try = 1; $try -le $tries; $try++) {
+    try {
+      if ($Offline) { return [IO.File]::ReadAllText((Join-Path $cacheDir "$p.html"), [Text.Encoding]::UTF8) }
+      return $wc.DownloadString("https://doed.gov.np/pages/$p/")
+    } catch { Write-Host "  $p attempt $try failed: $($_.Exception.Message)"; if ($try -lt $tries -and -not $Offline) { Start-Sleep -Seconds (8 * $try) } }
+  }
+  return $null
+}
 foreach ($p in $pages.Keys) {
-  $html = $null; $status[$p] = 'live'
+  $h = Get-Page $p 3; if ($h) { $htmlOf[$p] = $h }
+  if (-not $Offline) { Start-Sleep -Seconds 5 }   # be polite to the DoED server
+}
+foreach ($wait in 180, 420) {
+  $missing = @($pages.Keys | Where-Object { -not $htmlOf[$_] })
+  if ($missing.Count -eq 0) { break }
+  Write-Host "  $($missing.Count) page(s) failed ($($missing -join ', ')); waiting $([int]($wait / 60)) min and trying them again"
+  if (-not $Offline) { Start-Sleep -Seconds $wait }
+  foreach ($p in $missing) {
+    $h = Get-Page $p 2; if ($h) { $htmlOf[$p] = $h; Write-Host "  $p : loaded on a later pass" }
+    if (-not $Offline) { Start-Sleep -Seconds 5 }
+  }
+}
+
+foreach ($p in $pages.Keys) {
+  $status[$p] = 'live'
   $cacheFile = Join-Path $cacheDir "$p.html"
   $kept = @($prev | Where-Object { $_.id -like "$p-*" })
-  for ($try = 1; $try -le 5 -and -not $html; $try++) {
-    try { $html = if ($Offline) { [IO.File]::ReadAllText($cacheFile, [Text.Encoding]::UTF8) } else { $wc.DownloadString("https://doed.gov.np/pages/$p/") } }
-    catch { Write-Host "  $p attempt $try failed: $($_.Exception.Message)"; Start-Sleep -Seconds (8 * $try) }
-  }
-  if (-not $Offline) { Start-Sleep -Seconds 3 }   # be polite to the DoED server
+  $html = $htmlOf[$p]
   if (-not $html) {
     # never fall back to an old HTML copy here: that could make licences look added or removed. Keep last run's records instead.
     Write-Host "  $p : DOWNLOAD FAILED, keeping $($kept.Count) records from the previous run"

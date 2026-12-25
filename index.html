@@ -256,9 +256,9 @@ const $ = id => document.getElementById(id);
 const map = L.map('map', { preferCanvas: true, zoomControl: false }).setView([28.2, 84.1], 7);
 L.control.zoom({ position: 'topright' }).addTo(map);
 const BASES = {
-  light: { name: 'Light', layer: L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, attribution: 'Tiles © Esri, HERE, Garmin, © OpenStreetMap contributors' }), L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, pane: 'overlayPane' })]), raw: '#2b3340' },
+  light: { name: 'Light', layer: L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, attribution: 'Tiles © Esri, HERE, Garmin, © OpenStreetMap contributors' }), L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, pane: 'overlayPane' })]), raw: '#9aa3b0' },
   sat:   { name: 'Satellite', layer: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }), raw: '#ffffff' },
-  topo:  { name: 'Terrain', layer: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)' }), raw: '#2b3340' },
+  topo:  { name: 'Terrain', layer: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)' }), raw: '#9aa3b0' },
 };
 const satLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, pane: 'overlayPane', opacity: .9 });
 let baseKey = 'light';
@@ -275,13 +275,13 @@ for (const r of good) {
     ? { color: COL[r.cat], weight: 1.5, dashArray: '3 4', fillOpacity: .05 }
     : { color: COL[r.cat], weight: r.ibn ? 3.2 : 1.8, fillOpacity: .12 });
   r.poly.on('click', () => select(r, false));
-  r.rawPoly = L.polygon(ll(r.raw4), { color: BASES.light.raw, weight: 1.3, dashArray: '5 5', fill: false, interactive: false });
+  r.rawPoly = L.polygon(ll(r.raw4), { color: BASES.light.raw, weight: 1, opacity: .75, dashArray: '4 4', fill: false, interactive: false });
 }
 function setBase(k) {
   for (const b of Object.values(BASES)) map.removeLayer(b.layer);
   BASES[k].layer.addTo(map); baseKey = k;
   if (k === 'sat') satLabels.addTo(map); else map.removeLayer(satLabels);
-  for (const r of good) r.rawPoly.setStyle({ color: BASES[k].raw });
+  for (const r of good) r.rawPoly.setStyle({ color: BASES[k].raw, opacity: k === 'sat' ? .6 : .75 });
   document.querySelectorAll('[data-base]').forEach(b => b.classList.toggle('on', b.dataset.base === k));
 }
 setBase('light');
@@ -360,7 +360,7 @@ legend.onAdd = () => {
   return d;
 };
 legend.addTo(map);
-const syncRawSwatch = () => { $('rawsw').style.borderColor = baseKey === 'sat' ? '#8a94a6' : BASES[baseKey].raw; };
+const syncRawSwatch = () => { $('rawsw').style.borderColor = baseKey === 'sat' ? '#c3cad4' : BASES[baseKey].raw; };
 syncRawSwatch();
 document.addEventListener('click', e => { const b = e.target.closest('[data-base]'); if (b) { setBase(b.dataset.base); syncRawSwatch(); } });
 $('cats').addEventListener('change', e => {

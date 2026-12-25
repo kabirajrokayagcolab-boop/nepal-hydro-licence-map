@@ -35,8 +35,16 @@ powershell -ExecutionPolicy Bypass -File serve.ps1         # then open http://12
 - IBN-facilitated projects: "IBN only" filter, IBN status and remarks in the popup
 - Per-licence download in KML, GeoJSON or CSV, as **corrected** (WGS84, global) or **uncorrected** (Nepal 1981 / Everest 1830, local, as DoED publishes it; the CSV adds MUTM)
 - Daily automatic DoED check: licences that appear are marked NEW for 30 days, with a "new in the last 30 days" filter and a "DoED updates" panel listing what was added, removed or changed on each check. A page that fails to load, or comes back empty or half-size, keeps the previous data instead of being reported as removals
+- Light, minimal layout: short popup with a **Details** panel for everything else; the legend (collapsed by default) is the layer switcher with tick boxes per category; filters and list in a sidebar that opens from the ☰ button
+- **Project check** (header button, or "Check head and catchment in this licence" in a licence's details):
+  - place a tentative headworks (H) and powerhouse (P); points snap to the nearest OSM river within 300 m and can be dragged
+  - elevation of each point (editable, to use a surveyed or topo-map value), gross head, straight-line and river distance, river gradient and a river profile traced from the DEM
+  - power estimate P = 9.81 × Q × net head × efficiency from a design discharge you enter (head loss and efficiency adjustable); the tool does not estimate river flow
+  - catchment above the headworks or any clicked point: outline, area, mean elevation, share above 3,000 m and 5,000 m, active licences upstream, protected areas inside; download as GeoJSON/KML, points and results as CSV
+  - elevations come from AWS Terrain Tiles (SRTM-based, ~30 m); catchments are computed in the browser (priority-flood routing), first coarsely over ~830 km to find the full extent, then at the finest detail that holds it. Checks: Upper Tamakoshi intake 1,762 km² (published ~1,745 km²); Karnali at Chisapani 45,663 km² (published ~42,900–45,300 km²); Upper Tamakoshi riverbed head 775–789 m (published gross head 822 m, from reservoir level)
 
 ## Known limits
+- Project check elevations: SRTM often misses the floor of narrow gorges (at Lamabagar it reads hundreds of metres too high a few hundred metres upstream of the dam); the tool warns on steep ground and lets you type a surveyed elevation. Large basins (over 3,000 km²) are outlined from coarser cells (about 5–10%).
 - DoED publishes each licence as a lat/long box, so boundaries are rectangles.
 - "Validity passed" uses an approximate AD→BS conversion.
 - Not an official DoED record.

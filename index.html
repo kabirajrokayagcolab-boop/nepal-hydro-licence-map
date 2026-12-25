@@ -126,9 +126,27 @@ select{height:32px;border:1px solid var(--line-2);border-radius:8px;padding:0 8p
 .dl select{width:auto}
 .dl button{text-align:left;padding:8px 10px;border:1px solid var(--line-2);border-radius:8px;background:#fff;cursor:pointer;font-size:12px;color:var(--text-2);line-height:1.35}
 .dl button b{display:block;font-size:13px;color:var(--text)}
-.dl button:hover{border-color:var(--accent)}
-.dl button.g{border-color:var(--accent);background:var(--accent-soft)}
+.dl button[data-dl="wgs"]{border-color:#1f9a52;background:#eaf7ef}.dl button[data-dl="wgs"] b{color:#137a3e}.dl button[data-dl="wgs"]:hover{background:#d9f1e2}
+.dl button[data-dl="local"]{border-color:#d0453a;background:#fdeeed}.dl button[data-dl="local"] b{color:#b42f25}.dl button[data-dl="local"]:hover{background:#fadcd9}
 .upd .note{padding:4px 0}
+.pt{width:24px;height:24px;border-radius:50%;color:#fff;font:700 11px/20px var(--font);text-align:center;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45)}
+.pt.s{display:inline-block;width:18px;height:18px;line-height:14px;font-size:10px;box-shadow:none;vertical-align:-3px}
+.pt-h{background:#1d5fbf}.pt-p{background:#e4572e}.pt-c{background:#0e8a8a}
+.mapwrap.picking .leaflet-container,.mapwrap.picking .leaflet-interactive{cursor:crosshair!important}
+.tool .step{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;display:grid;gap:3px}
+.tool .step.on{border-color:var(--accent);background:var(--accent-soft)}
+.tool .sh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tool .big{font-size:22px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+.tool .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
+.tool .grid2>div{background:var(--bg);border-radius:8px;padding:6px 9px}
+.tool .grid2 span{display:block;font-size:11px;color:var(--text-3)}
+.tool .grid2 b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.tool input[type=number]{width:84px;height:28px;border:1px solid var(--line-2);border-radius:6px;padding:0 6px}
+.tool .inp{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;margin:4px 0}
+.tool .busy{color:var(--accent);font-weight:500;margin:8px 0}
+.tool .busy::before{content:"";display:inline-block;width:10px;height:10px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;margin-right:7px;vertical-align:-1px;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.prof{width:100%;height:auto;display:block;margin:6px 0}
 .upd .day{border-top:1px solid var(--line);padding-top:8px;margin-top:8px;color:var(--text)}
 
 @media(max-width:900px){.stats{display:none}}
@@ -154,6 +172,7 @@ select{height:32px;border:1px solid var(--line-2);border-radius:8px;padding:0 8p
   <div class="search"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5" stroke-linecap="round"/></svg>
     <input type="search" id="q" placeholder="Search project, river, promoter, district" aria-label="Search licences"></div>
   <div class="stats" id="kpis"></div>
+  <button class="ibtn" id="toolb" title="Head, river profile and catchment for any site">Project check</button>
   <button class="ibtn" id="updb" title="What changed on DoED">Updates</button>
 </header>
 <main>
@@ -274,7 +293,7 @@ for (const r of good) {
   r.poly = L.polygon(ll(r.wgs), isCancelled(r.cat)
     ? { color: COL[r.cat], weight: 1.5, dashArray: '3 4', fillOpacity: .05 }
     : { color: COL[r.cat], weight: r.ibn ? 3.2 : 1.8, fillOpacity: .12 });
-  r.poly.on('click', () => select(r, false));
+  r.poly.on('click', () => { if (pick || T.mode) return; select(r, false); });   // placing points: the map click handles it
   r.rawPoly = L.polygon(ll(r.raw4), { color: BASES.light.raw, weight: 1, opacity: .75, dashArray: '4 4', fill: false, interactive: false });
 }
 function setBase(k) {
@@ -444,13 +463,13 @@ function openPanel(title, html, key) {
   $('panel').classList.remove('closed'); panelFor = key;
   if (innerWidth < 1100 && !$('side').classList.contains('closed')) toggleSide(false); else invalidate();
 }
-function closePanel() { $('panel').classList.add('closed'); panelFor = null; $('updb').classList.remove('on'); invalidate(); }
+function closePanel() { $('panel').classList.add('closed'); panelFor = null; $('updb').classList.remove('on'); $('toolb').classList.remove('on'); setMode(null); invalidate(); }
 function toggleSide(open = $('side').classList.contains('closed')) {
   $('side').classList.toggle('closed', !open); $('sideb').classList.toggle('on', open); $('sideb').setAttribute('aria-expanded', open); invalidate();
 }
 $('sideb').onclick = () => toggleSide();
 document.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (!c) return; if (c.dataset.close === 'side') toggleSide(false); else closePanel(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('panel').classList.contains('closed')) closePanel(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !T.mode && !$('panel').classList.contains('closed')) closePanel(); });
 
 // ---------- Selection: short popup, full details on request ----------
 const fmt = (v, d) => v.toFixed(d);
@@ -503,6 +522,8 @@ function detailHTML(r) {
          [`MUTM ${r.zone}° E, N`, `SW ${fmt(m0[0],1)}, ${fmt(m0[1],1)}<br>NE ${fmt(m1[0],1)}, ${fmt(m1[1],1)}`]])}
   <h4>Overlapping licences (${ov.filter(o => !isCancelled(o.cat)).length} active)</h4>${ovList(ov)}
   ${screen ? `<h4>Screening</h4>${screen}<div class="small">Straight-line distance from the licence centre. Protected-area and grid data are from OpenStreetMap (volunteer mapping), not from NEA, DNPWC or any government body; screening only.</div>` : ''}
+  <h4>Head and catchment</h4>
+  <button class="btn primary" data-toolat="${esc(r.id)}">Check head and catchment in this licence</button>
   <h4>Download this boundary</h4>
   <div class="dl">
    <label class="row" for="dlf">Format <select id="dlf"><option value="kml">KML (Google Earth)</option><option value="geojson">GeoJSON (QGIS / ArcGIS)</option><option value="csv">CSV corner coordinates</option></select></label>
@@ -534,6 +555,7 @@ document.addEventListener('click', e => {
 // ---------- Area overlap check ----------
 let pick = null, areaRect = null;
 $('area').onclick = () => {
+  if (T.mode) setMode(null);
   pick = pick ? null : [];
   $('area').classList.toggle('on', !!pick);
   $('hint').style.display = pick ? 'block' : 'none';
@@ -552,6 +574,378 @@ map.on('click', e => {
   const dms = v => { const d = Math.floor(v), m = Math.floor((v - d) * 60), s = Math.round(((v - d) * 60 - m) * 60); return `${d}° ${String(m).padStart(2,'0')}' ${String(s).padStart(2,'0')}"`; };
   openPanel('Area check', `<div class="det"><h4>Area in DoED datum</h4>${kvt([['Latitude', `N ${dms(sw[1])} – ${dms(ne[1])}`], ['Longitude', `E ${dms(sw[0])} – ${dms(ne[0])}`]])}
     <h4>${ov.length} licence${ov.length === 1 ? '' : 's'} overlap this area</h4>${ovList(ov)}</div>`, 'area');
+});
+
+// ---------- Project check: head, river profile and catchment ----------
+// Elevation: AWS Open Data "Terrain Tiles" (Terrarium PNG, SRTM-based in Nepal). Flow routing runs in a Web Worker:
+// priority-flood depression filling (Barnes et al. 2014) gives every cell a downstream neighbour (D8-style tree).
+function workerMain() {
+  self.onmessage = e => {
+    const m = e.data; let r;
+    try { r = m.op === 'catch' ? catchOp(m) : profOp(m); } catch (err) { r = { error: String(err && err.message || err) }; }
+    r.id = m.id; self.postMessage(r, r.mask ? [r.mask.buffer] : []);
+  };
+  function flood(z, w, h) {
+    const n = w * h, closed = new Uint8Array(n), parent = new Int32Array(n).fill(-1), order = new Int32Array(n);
+    const hi = new Int32Array(n + 1), hk = new Float32Array(n + 1); let hn = 0;
+    const push = (i, k) => { let p = ++hn; while (p > 1 && hk[p >> 1] > k) { hi[p] = hi[p >> 1]; hk[p] = hk[p >> 1]; p >>= 1; } hi[p] = i; hk[p] = k; };
+    const pop = () => { const top = hi[1], li = hi[hn], lk = hk[hn--]; let p = 1; for (;;) { let c = p * 2; if (c > hn) break; if (c < hn && hk[c + 1] < hk[c]) c++; if (hk[c] >= lk) break; hi[p] = hi[c]; hk[p] = hk[c]; p = c; } hi[p] = li; hk[p] = lk; return top; };
+    const q = new Int32Array(n); let qh = 0, qt = 0, k = 0;
+    const seed = i => { if (!closed[i]) { closed[i] = 1; push(i, z[i]); } };
+    for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+    for (let y = 1; y < h - 1; y++) { seed(y * w); seed(y * w + w - 1); }
+    while (qh < qt || hn) {
+      const c = qh < qt ? q[qh++] : pop();
+      order[k++] = c;
+      const cx = c % w, cy = (c - cx) / w;
+      for (let dy = -1; dy <= 1; dy++) { const yy = cy + dy; if (yy < 0 || yy >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const xx = cx + dx; if (xx < 0 || xx >= w) continue;
+          const nb = yy * w + xx; if (closed[nb]) continue; closed[nb] = 1; parent[nb] = c;
+          if (z[nb] <= z[c]) { z[nb] = z[c]; q[qt++] = nb; } else push(nb, z[nb]); } }
+    }
+    return { parent, order };
+  }
+  function rings(mask, w, h) {
+    const W = w + 1, nxt = new Map(), add = (a, b) => { const l = nxt.get(a); if (l) l.push(b); else nxt.set(a, [b]); };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!mask[i]) continue;
+      if (y === 0 || !mask[i - w]) add(y * W + x, y * W + x + 1);
+      if (x === w - 1 || !mask[i + 1]) add(y * W + x + 1, (y + 1) * W + x + 1);
+      if (y === h - 1 || !mask[i + w]) add((y + 1) * W + x + 1, (y + 1) * W + x);
+      if (x === 0 || !mask[i - 1]) add((y + 1) * W + x, y * W + x); }
+    const out = [];
+    for (const [s0, l0] of nxt) while (l0.length) {
+      const ring = [s0]; let cur = l0.pop(), guard = 0;
+      while (cur !== s0 && guard++ < 5e6) { ring.push(cur); const l = nxt.get(cur); if (!l || !l.length) break; cur = l.pop(); }
+      const pts = ring.map(k => [k % W, Math.floor(k / W)]), simp = [];
+      for (let i = 0; i < pts.length; i++) { const a = pts[(i - 1 + pts.length) % pts.length], b = pts[i], c = pts[(i + 1) % pts.length];
+        if ((b[0] - a[0]) * (c[1] - b[1]) !== (b[1] - a[1]) * (c[0] - b[0])) simp.push(b); }
+      if (simp.length > 2) out.push(simp);
+    }
+    return out;
+  }
+  function catchOp(m) {
+    const { w, h } = m, raw = m.dem, z = Float32Array.from(raw), n = w * h;
+    const { parent, order } = flood(z, w, h);
+    const acc = new Float32Array(n);
+    for (let k = n - 1; k >= 0; k--) { const i = order[k]; acc[i] += 1; if (parent[i] >= 0) acc[parent[i]] += acc[i]; }
+    let best = m.oy * w + m.ox, ba = -1;   // snap the outlet to the strongest flow line nearby
+    for (let dy = -m.r; dy <= m.r; dy++) for (let dx = -m.r; dx <= m.r; dx++) { const x = m.ox + dx, y = m.oy + dy; if (x < 0 || y < 0 || x >= w || y >= h || dx * dx + dy * dy > m.r * m.r) continue; const i = y * w + x; if (acc[i] > ba) { ba = acc[i]; best = i; } }
+    const mask = new Uint8Array(n); mask[best] = 1;
+    for (let k = 0; k < n; k++) { const i = order[k], p = parent[i]; if (p >= 0 && mask[p]) mask[i] = 1; }
+    let touches = false;
+    for (let x = 0; x < w && !touches; x++) if (mask[x] || mask[(h - 1) * w + x]) touches = true;
+    for (let y = 0; y < h && !touches; y++) if (mask[y * w] || mask[y * w + w - 1]) touches = true;
+    let area = 0, cells = 0, sum = 0, mn = Infinity, mx = -Infinity, a3 = 0, a5 = 0;
+    for (let y = 0; y < h; y++) { const ca = m.rowArea[y]; for (let x = 0; x < w; x++) { const i = y * w + x; if (!mask[i]) continue;
+      const e = raw[i]; cells++; area += ca; sum += e * ca; if (e < mn) mn = e; if (e > mx) mx = e; if (e > 3000) a3 += ca; if (e > 5000) a5 += ca; } }
+    return { mask, rings: rings(mask, w, h), touches, ox: best % w, oy: Math.floor(best / w), outElev: raw[best],
+             stats: { area, cells, mean: sum / area, min: mn, max: mx, a3, a5 } };
+  }
+  function profOp(m) {
+    const { w, h, r } = m, raw = m.dem, z = Float32Array.from(raw);
+    const { parent } = flood(z, w, h);
+    const low = (x0, y0) => { let b = -1, be = Infinity; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const x = x0 + dx, y = y0 + dy; if (x < 0 || y < 0 || x >= w || y >= h) continue; const i = y * w + x; if (raw[i] < be) { be = raw[i]; b = i; } } return b; };
+    const trace = (s, t) => { const tx = t % w, ty = Math.floor(t / w), path = []; let c = s;
+      for (let k = 0; k < w * h && c >= 0; k++) { path.push(c); const cx = c % w, cy = (c - cx) / w; if (Math.max(Math.abs(cx - tx), Math.abs(cy - ty)) <= r + 1) return { path, reached: true }; c = parent[c]; }
+      return { path, reached: false }; };
+    const s = low(m.sx, m.sy), t = low(m.tx, m.ty);
+    let res = trace(s, t), reversed = false;
+    if (!res.reached) { const back = trace(t, s); if (back.reached) { res = back; reversed = true; } }
+    return { path: res.path, elev: res.path.map(i => raw[i]), reached: res.reached, reversed };
+  }
+}
+const worker = new Worker(URL.createObjectURL(new Blob([`(${workerMain})()`], { type: 'text/javascript' })));
+let wSeq = 0; const wWait = {};
+worker.onmessage = e => { const f = wWait[e.data.id]; delete wWait[e.data.id]; if (f) f(e.data); };
+const work = (msg, transfer) => new Promise(res => { msg.id = ++wSeq; wWait[msg.id] = res; worker.postMessage(msg, transfer || []); });
+
+// Web Mercator pixel maths (tiles are 256 px)
+const WORLD = z => 256 * 2 ** z;
+const toPx = (lat, lng, z) => [(lng + 180) / 360 * WORLD(z), (1 - Math.log(Math.tan(lat * rad) + 1 / Math.cos(lat * rad)) / Math.PI) / 2 * WORLD(z)];
+const fromPx = (x, y, z) => { const n = Math.PI - 2 * Math.PI * y / WORLD(z); return [Math.atan(Math.sinh(n)) / rad, x / WORLD(z) * 360 - 180]; };
+const pxSize = (lat, z) => 40075016.686 * Math.cos(lat * rad) / WORLD(z);   // metres per pixel on the ground
+const DEM_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+const demCache = new Map();
+function demTile(z, x, y) {
+  const k = `${z}/${x}/${y}`;
+  if (!demCache.has(k)) demCache.set(k, new Promise(res => {
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, 256, 256).data, out = new Float32Array(65536);
+      for (let i = 0; i < 65536; i++) out[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+      res(out); };
+    img.onerror = () => { demCache.delete(k); res(null); };
+    img.src = DEM_URL(z, x, y);
+  }));
+  return demCache.get(k);
+}
+async function loadGrid(z, tx0, ty0, nx, ny) {
+  const w = nx * 256, h = ny * 256, dem = new Float32Array(w * h); let missing = 0;
+  const tiles = await Promise.all(Array.from({ length: nx * ny }, (_, i) => demTile(z, tx0 + i % nx, ty0 + Math.floor(i / nx))));
+  tiles.forEach((t, i) => { const ox = (i % nx) * 256, oy = Math.floor(i / nx) * 256; if (!t) { missing++; return; }
+    for (let y = 0; y < 256; y++) dem.set(t.subarray(y * 256, y * 256 + 256), (oy + y) * w + ox); });
+  if (missing === tiles.length) throw new Error('Elevation tiles could not be loaded. Check the internet connection.');
+  return { dem, w, h, z, tx0, ty0 };
+}
+async function elevAt(lat, lng, minR = 0) {   // minR > 0: lowest value nearby (valley floor), for points snapped to a river
+  const z = 13, [px, py] = toPx(lat, lng, z), tx = Math.floor(px / 256), ty = Math.floor(py / 256);
+  const t = await demTile(z, tx, ty); if (!t) return null;
+  const x0 = Math.floor(px) - tx * 256, y0 = Math.floor(py) - ty * 256; let e = t[y0 * 256 + x0], lo = e, hi = e;
+  for (let dy = -minR; dy <= minR; dy++) for (let dx = -minR; dx <= minR; dx++) { const x = x0 + dx, y = y0 + dy; if (x >= 0 && y >= 0 && x < 256 && y < 256) e = Math.min(e, t[y * 256 + x]); }
+  for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const x = x0 + dx, y = y0 + dy; if (x >= 0 && y >= 0 && x < 256 && y < 256) { lo = Math.min(lo, t[y * 256 + x]); hi = Math.max(hi, t[y * 256 + x]); } }
+  return { e: Math.round(e), rough: hi - lo };   // rough: relief within ~70 m; large in narrow gorges, where SRTM misses the valley floor
+}
+// nearest OpenStreetMap river within maxM metres
+for (const rv of RV) { let x0 = 180, y0 = 90, x1 = -180, y1 = -90; for (const [x, y] of rv.g) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } rv.bb = [x0, y0, x1, y1]; }
+function snapRiver(lat, lng, maxM = 300) {
+  const pad = maxM / 1000 / KY; let best = null, bd = maxM / 1000;
+  for (const rv of RV) {
+    if (lng < rv.bb[0] - pad || lng > rv.bb[2] + pad || lat < rv.bb[1] - pad || lat > rv.bb[3] + pad) continue;
+    for (let i = 1; i < rv.g.length; i++) {
+      const [ax, ay] = rv.g[i - 1], [bx, by] = rv.g[i];
+      const x = (lng - ax) * KX, y = (lat - ay) * KY, dx = (bx - ax) * KX, dy = (by - ay) * KY, L2 = dx * dx + dy * dy;
+      const t = L2 ? Math.max(0, Math.min(1, (x * dx + y * dy) / L2)) : 0, d = Math.hypot(x - t * dx, y - t * dy);
+      if (d < bd) { bd = d; best = { lat: ay + t * (by - ay), lng: ax + t * (bx - ax), name: rv.n || rv.ne || '' }; }
+    }
+  }
+  return best;
+}
+const licAt = (lat, lng) => good.filter(r => !isCancelled(r.cat) && lng >= r.wb[0] && lng <= r.wb[2] && lat >= r.wb[1] && lat <= r.wb[3]);
+
+const T = { hw: null, ph: null, prof: null, cat: null, mode: null, busy: '', err: '', snap: true, q: '', eta: 85, loss: 5, sy: '' };
+const toolLayer = L.layerGroup().addTo(map);
+let hwM = null, phM = null, cpM = null, catPoly = null, profLine = null;
+const ptIcon = (cls, t) => L.divIcon({ className: '', html: `<div class="pt ${cls}">${t}</div>`, iconSize: [24, 24], iconAnchor: [12, 12] });
+function setMode(m) {
+  T.mode = m; document.querySelector('.mapwrap').classList.toggle('picking', !!m);
+  $('hint').textContent = m === 'hw' ? 'Click the tentative headworks (intake) location' : m === 'ph' ? 'Click the tentative powerhouse location' : m === 'cp' ? 'Click any point on a river to outline its catchment' : 'Click two opposite corners of the area';
+  $('hint').style.display = m ? 'block' : 'none';
+  if (m) { map.closePopup(); if (pick) { pick = null; $('area').classList.remove('on'); } }
+  renderTool();
+}
+function drawPoint(kind) {
+  const p = T[kind], cls = kind === 'hw' ? 'pt-h' : 'pt-p', t = kind === 'hw' ? 'H' : 'P';
+  let mk = kind === 'hw' ? hwM : phM;
+  if (!p) { if (mk) toolLayer.removeLayer(mk); mk = null; }
+  else if (!mk) { mk = L.marker([p.lat, p.lng], { icon: ptIcon(cls, t), draggable: true, title: kind === 'hw' ? 'Headworks (drag to move)' : 'Powerhouse (drag to move)', zIndexOffset: 1000 }).addTo(toolLayer);
+    mk.on('dragend', () => placePoint(kind, mk.getLatLng())); }
+  else mk.setLatLng([p.lat, p.lng]);
+  if (kind === 'hw') hwM = mk; else phM = mk;
+}
+async function placePoint(kind, ll) {
+  let lat = ll.lat, lng = ll.lng, river = '', snapped = false;
+  if (T.snap) { const s = snapRiver(lat, lng); if (s) { lat = s.lat; lng = s.lng; river = s.name; snapped = true; } }
+  const p = { lat, lng, river, snapped, elev: null, lic: licAt(lat, lng) };
+  T[kind] = p; T.prof = null; T.err = ''; if (profLine) { toolLayer.removeLayer(profLine); profLine = null; }
+  drawPoint(kind); renderTool();
+  const ev = await elevAt(lat, lng, snapped ? 5 : 0);
+  if (T[kind] !== p) return;
+  p.elev = ev ? ev.e : null; p.dem = p.elev; p.rough = ev ? ev.rough : 0;
+  renderTool();
+  if (T.hw?.elev != null && T.ph?.elev != null) runProfile();
+}
+async function runProfile() {
+  const a = T.hw, b = T.ph; T.busy = 'Tracing the river between the two points…'; renderTool();
+  try {
+    let g = null, z;
+    for (z = 13; z >= 9 && !g; z--) {
+      const pa = toPx(a.lat, a.lng, z), pb = toPx(b.lat, b.lng, z), mg = 3000 / pxSize(a.lat, z);
+      const x0 = Math.floor((Math.min(pa[0], pb[0]) - mg) / 256), x1 = Math.floor((Math.max(pa[0], pb[0]) + mg) / 256);
+      const y0 = Math.floor((Math.min(pa[1], pb[1]) - mg) / 256), y1 = Math.floor((Math.max(pa[1], pb[1]) + mg) / 256);
+      if (x1 - x0 < 5 && y1 - y0 < 5) g = await loadGrid(z, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    }
+    if (!g) throw new Error('The two points are too far apart to trace the river between them.');
+    const s = toPx(a.lat, a.lng, g.z), t = toPx(b.lat, b.lng, g.z), X = v => Math.floor(v) - g.tx0 * 256, Y = v => Math.floor(v) - g.ty0 * 256;
+    const res = await work({ op: 'prof', dem: g.dem, w: g.w, h: g.h, sx: X(s[0]), sy: Y(s[1]), tx: X(t[0]), ty: Y(t[1]), r: g.z >= 12 ? 3 : 2 }, [g.dem.buffer]);
+    if (T.hw !== a || T.ph !== b) return;
+    if (res.error) throw new Error(res.error);
+    const ll = res.path.map(i => fromPx(g.tx0 * 256 + i % g.w + .5, g.ty0 * 256 + Math.floor(i / g.w) + .5, g.z));
+    const pts = []; let d = 0;
+    for (let i = 0; i < ll.length; i++) { if (i) d += dist([ll[i - 1][1], ll[i - 1][0]], [ll[i][1], ll[i][0]]); pts.push([d, res.elev[i]]); }
+    T.prof = { reached: res.reached, reversed: res.reversed, len: d, pts };
+    if (profLine) toolLayer.removeLayer(profLine);
+    profLine = L.polyline(ll, { color: res.reached ? '#1d5fbf' : '#8a94a6', weight: 3, opacity: .85, dashArray: res.reached ? null : '4 6', interactive: false }).addTo(toolLayer);
+  } catch (err) { T.err = err.message; }
+  T.busy = ''; renderTool();
+}
+async function runCatchment(lat, lng, label) {
+  let river = '';
+  if (T.snap) { const s = snapRiver(lat, lng); if (s) { lat = s.lat; lng = s.lng; river = s.name; } }
+  T.err = ''; const job = T.catJob = {};
+  try {
+    const delineate = async (z, tx0, ty0, nx, ny) => {
+      const p = toPx(lat, lng, z), g = await loadGrid(z, tx0, ty0, nx, ny);
+      const rowArea = new Float64Array(g.h); for (let y = 0; y < g.h; y++) rowArea[y] = pxSize(fromPx(0, ty0 * 256 + y + .5, z)[0], z) ** 2;
+      const res = await work({ op: 'catch', dem: g.dem, w: g.w, h: g.h, ox: Math.floor(p[0]) - tx0 * 256, oy: Math.floor(p[1]) - ty0 * 256, r: Math.max(1, Math.round(150 / pxSize(lat, z))), rowArea }, [g.dem.buffer]);
+      if (T.catJob !== job) throw 'stale';
+      if (res.error) throw new Error(res.error);
+      return { res, g };
+    };
+    const centred = (z, N) => { const p = toPx(lat, lng, z); return [z, Math.round(p[0] / 256 - N / 2), Math.round(p[1] / 256 - N / 2), N, N]; };
+    // pass 1, coarse (~480 m cells, ~830 km window, enough for any basin draining through Nepal): finds the full extent.
+    // A window that cuts a basin lets water escape through its edge (DEM gorge artifacts then hide the cut), so the
+    // fine pass must contain the whole extent.
+    T.busy = 'Outlining the catchment: finding its full extent…'; renderTool();
+    let out = await delineate(...centred(8, 6));
+    const coarse = out, cz = out.g.z; let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const rg of out.res.rings) for (const [x, y] of rg) { bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y); }
+    bx0 += out.g.tx0 * 256; bx1 += out.g.tx0 * 256; by0 += out.g.ty0 * 256; by1 += out.g.ty0 * 256;   // global px at zoom cz
+    // pass 2, fine: the finest zoom (up to 12, ~34 m cells) at which the extent plus a margin fits in 6 x 6 tiles
+    // On large basins, finer cells can leak part of the basin away across flat ground (the Tibetan plateau); if the fine
+    // result is clearly smaller than the coarse one, step to the next coarser level. Small basins trust the fine result.
+    const big = coarse.res.stats.area > 3e9;   // > 3,000 km²
+    for (let z = 12; z > cz; z--) {
+      const f = 2 ** (z - cz), mg = Math.max(5000 / pxSize(lat, z), .3 * Math.max(bx1 - bx0, by1 - by0) * f);
+      const x0 = Math.floor((bx0 * f - mg) / 256), x1 = Math.floor((bx1 * f + mg) / 256), y0 = Math.floor((by0 * f - mg) / 256), y1 = Math.floor((by1 * f + mg) / 256);
+      if (x1 - x0 >= 6 || y1 - y0 >= 6) continue;
+      T.busy = 'Outlining the catchment at full detail…'; renderTool();
+      const fine = await delineate(z, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+      if (fine.res.touches) continue;
+      const ratio = fine.res.stats.area / coarse.res.stats.area;
+      if (big && ratio < .85 && ratio > .1) continue;   // below 10%: a smaller stream than the coarse pass picked, keep it
+      out = fine; break;
+    }
+    const { res, g } = out, P = (x, y) => fromPx(g.tx0 * 256 + x, g.ty0 * 256 + y, g.z);
+    const rings = res.rings.map(rg => rg.map(([x, y]) => P(x, y)));
+    const outlet = P(res.ox + .5, res.oy + .5);
+    // licences whose centre drains to this outlet (upstream licences)
+    const inMask = (la, ln) => { const q = toPx(la, ln, g.z), x = Math.floor(q[0]) - g.tx0 * 256, y = Math.floor(q[1]) - g.ty0 * 256; return x >= 0 && y >= 0 && x < g.w && y < g.h && res.mask[y * g.w + x] === 1; };
+    const up = good.filter(r => !isCancelled(r.cat) && inMask((r.wb[1] + r.wb[3]) / 2, (r.wb[0] + r.wb[2]) / 2)).sort((a, b) => b.mwN - a.mwN);
+    // protected areas: share of the catchment inside each (sampled)
+    const pa = [];
+    if (PA.length) {
+      let cb = [180, 90, -180, -90]; for (const rg of rings) for (const [la, ln] of rg) { cb = [Math.min(cb[0], ln), Math.min(cb[1], la), Math.max(cb[2], ln), Math.max(cb[3], la)]; }
+      const st = Math.max(1, Math.ceil(Math.sqrt(res.stats.cells / 15000))), cand = PA.filter(a => !(a.bb[0] > cb[2] || a.bb[2] < cb[0] || a.bb[1] > cb[3] || a.bb[3] < cb[1]));
+      if (cand.length) { const hit = new Map(); let tot = 0;
+        for (let y = 0; y < g.h; y += st) for (let x = 0; x < g.w; x += st) { if (!res.mask[y * g.w + x]) continue; tot++; const [la, ln] = P(x + .5, y + .5);
+          for (const a of cand) if (inPA(a, ln, la)) hit.set(a, (hit.get(a) || 0) + 1); }
+        for (const [a, n] of hit) pa.push({ a, pct: Math.max(1, Math.round(100 * n / tot)) }); pa.sort((p, q) => q.pct - p.pct); }
+    }
+    T.cat = { label, river, lat: outlet[0], lng: outlet[1], elev: Math.round(res.outElev), ...res.stats, incomplete: res.touches, rings, up, pa, z: g.z };
+    if (catPoly) toolLayer.removeLayer(catPoly);
+    catPoly = L.polygon(rings, { color: '#0e8a8a', weight: 2, fillColor: '#0e8a8a', fillOpacity: .1, interactive: false }).addTo(toolLayer);
+    if (cpM) toolLayer.removeLayer(cpM);
+    cpM = L.marker(outlet, { icon: ptIcon('pt-c', 'C'), title: 'Catchment outlet', interactive: false }).addTo(toolLayer);
+    map.fitBounds(catPoly.getBounds(), { padding: [30, 30] });
+  } catch (err) { if (err === 'stale') return; T.err = err.message || String(err); }
+  T.busy = ''; renderTool();
+}
+function profSVG(pts, reversed) {
+  const W = 340, H = 150, l = 40, r = 8, t = 10, b = 24;
+  const dmax = pts[pts.length - 1][0] || 1, es = pts.map(p => p[1]), e0 = Math.min(...es), e1 = Math.max(...es), span = Math.max(10, e1 - e0);
+  const X = d => l + d / dmax * (W - l - r), Y = e => t + (1 - (e - e0) / span) * (H - t - b);
+  const line = pts.map(([d, e], i) => `${i ? 'L' : 'M'}${X(d).toFixed(1)},${Y(e).toFixed(1)}`).join('');
+  const km = dmax / 1000;
+  return `<svg class="prof" viewBox="0 0 ${W} ${H}" role="img" aria-label="River profile">
+    <rect x="${l}" y="${t}" width="${W - l - r}" height="${H - t - b}" fill="#f4f6f9"/>
+    <path d="${line} L${X(dmax)},${H - b} L${X(0)},${H - b}Z" fill="rgba(29,95,191,.12)"/><path d="${line}" fill="none" stroke="#1d5fbf" stroke-width="1.6"/>
+    <g font-size="10" fill="#6b778a" font-family="Inter,Segoe UI,sans-serif">
+      <text x="${l - 4}" y="${t + 8}" text-anchor="end">${Math.round(e1)}</text><text x="${l - 4}" y="${H - b}" text-anchor="end">${Math.round(e0)}</text>
+      <text x="${l}" y="${H - 8}">${reversed ? 'P' : 'H'} 0 km</text><text x="${W - r}" y="${H - 8}" text-anchor="end">${km.toFixed(km < 10 ? 2 : 1)} km ${reversed ? 'H' : 'P'}</text>
+      <text x="${(l + W - r) / 2}" y="${H - 8}" text-anchor="middle">river distance (m elevation)</text></g></svg>`;
+}
+const nf = (v, d = 0) => v == null || !isFinite(v) ? '–' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+function powerText() {
+  const H = T.hw?.elev != null && T.ph?.elev != null ? T.hw.elev - T.ph.elev : null, Q = parseFloat(T.q);
+  if (H == null || !(H > 0)) return 'Place both points (headworks above powerhouse) to get the head.';
+  if (!(Q > 0)) return `Enter a design discharge to estimate power. Net head ≈ ${nf(H * (1 - T.loss / 100))} m.`;
+  const Hn = H * (1 - T.loss / 100), kW = 9.81 * Q * Hn * T.eta / 100;
+  return `Net head ≈ <b>${nf(Hn)} m</b> → installed capacity ≈ <b>${kW >= 1000 ? nf(kW / 1000, 2) + ' MW' : nf(kW) + ' kW'}</b>`;
+}
+function renderTool() {
+  if (panelFor !== 'tool') return;
+  const pt = (k, label, cls, letter) => { const p = T[k], on = T.mode === k;
+    return `<div class="step${on ? ' on' : ''}"><div class="sh"><b><span class="pt s ${cls}">${letter}</span> ${label}</b><button class="btn${on ? ' on' : ''}" data-tmode="${k}">${on ? 'Cancel' : p ? 'Move' : 'Place on map'}</button></div>
+      ${p ? `<div class="small">Elevation ${p.elev == null && p.dem === undefined ? '<b>…</b>' : `<input type="number" data-elev="${k}" value="${p.elev ?? ''}" aria-label="${label} elevation in metres" style="width:76px;height:24px"> m <span>${p.manual ? `(your value; DEM ${nf(p.dem)} m)` : '(from DEM, edit to use a surveyed value)'}</span>`} · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}</div>
+      ${p.rough > 120 && !p.manual ? `<div class="small" style="color:var(--warn)">Steep, narrow ground here (${nf(p.rough)} m of relief within 70 m): the elevation model often misses the gorge floor, so this value may be far too high. Check it against a topo map.</div>` : ''}
+      <div class="small">${p.snapped ? `On ${esc(p.river || 'a mapped river')}` : 'Not on a mapped river'}${p.lic.length ? ` · inside ${p.lic.map(r => `<a data-go="${esc(r.id)}">${esc(r.name)}</a>`).join(', ')}` : ' · not inside an active licence'}</div>` : `<div class="small">${on ? 'Click the map, or drag the marker later to adjust.' : 'Not placed yet'}</div>`}</div>`; };
+  const H = T.hw?.elev != null && T.ph?.elev != null ? T.hw.elev - T.ph.elev : null;
+  const straight = T.hw && T.ph ? dist([T.hw.lng, T.hw.lat], [T.ph.lng, T.ph.lat]) : null;
+  const pr = T.prof, c = T.cat;
+  let html = `<div class="tool det">
+    <div class="small" style="margin-top:10px">Place a tentative headworks and powerhouse to get the head and river profile, or outline the catchment above any point. Points snap to the nearest mapped river (within 300 m).</div>
+    <label class="tog" style="margin:8px 0 0"><input type="checkbox" id="tsnap" ${T.snap ? 'checked' : ''}> <span>Snap points to the nearest river</span></label>
+    ${pt('hw', 'Headworks (intake)', 'pt-h', 'H')}${pt('ph', 'Powerhouse', 'pt-p', 'P')}
+    ${T.busy ? `<div class="busy">${esc(T.busy)}</div>` : ''}${T.err ? `<div class="note" style="padding:6px 0;color:var(--danger)">${esc(T.err)}</div>` : ''}`;
+  if (T.hw && T.ph) {
+    html += `<h4>Head</h4><div class="big">${H == null ? '…' : nf(H) + ' m'} <span class="small" style="font-weight:400">gross head</span></div>
+      ${H != null && H <= 0 ? '<div class="small" style="color:var(--danger)">The powerhouse is not lower than the headworks.</div>' : ''}
+      <div class="grid2"><div><span>Straight-line distance</span><b>${nf(straight / 1000, 2)} km</b></div>
+        <div><span>River length between</span><b>${pr ? (pr.reached ? nf(pr.len / 1000, 2) + ' km' : 'not traced') : '…'}</b></div>
+        <div><span>Head per km (straight)</span><b>${H != null && straight ? nf(H / (straight / 1000)) + ' m/km' : '–'}</b></div>
+        <div><span>River gradient</span><b>${pr?.reached && H != null ? nf(Math.abs(H) / pr.len * 100, 1) + ' %' : '–'}</b></div></div>
+      ${pr ? (pr.reached ? profSVG(pr.pts, pr.reversed) + (pr.reversed ? '<div class="small" style="color:var(--warn)">The powerhouse is upstream of the headworks on this river.</div>' : '')
+        : '<div class="small">The traced flow path from the headworks did not reach the powerhouse. They may be on different rivers (for example a trans-basin diversion), or too far apart.</div>') : ''}
+      <h4>Power estimate</h4>
+      <div class="inp"><label for="tq">Design discharge Q (m³/s)</label><input type="number" id="tq" min="0" step="0.1" value="${esc(T.q)}"></div>
+      <div class="inp"><label for="teta">Overall efficiency (%)</label><input type="number" id="teta" min="1" max="100" value="${T.eta}"></div>
+      <div class="inp"><label for="tloss">Head loss (% of gross)</label><input type="number" id="tloss" min="0" max="90" value="${T.loss}"></div>
+      ${c ? `<div class="inp"><label for="tsy">Q from specific runoff (l/s/km²) × catchment</label><span><input type="number" id="tsy" min="0" value="${esc(T.sy)}" style="width:64px"> <button class="btn" id="tsyb">Use</button></span></div>` : ''}
+      <div class="small" id="tpow" style="color:var(--text-2);margin-top:4px">${powerText()}</div>
+      <div class="small">P = 9.81 × Q × net head × efficiency. Choose Q from your own hydrology (for example a flow-duration exceedance); this tool does not estimate river flow.</div>`;
+  }
+  html += `<h4>Catchment</h4><div class="row"><button class="btn" data-tcat="hw" ${T.hw ? '' : 'disabled'}>At the headworks</button><button class="btn${T.mode === 'cp' ? ' on' : ''}" data-tmode="cp">${T.mode === 'cp' ? 'Cancel' : 'At any point'}</button></div>`;
+  if (c) html += `<div class="small" style="margin-top:6px">Outlet: ${esc(c.label)}${c.river ? ' on ' + esc(c.river) : ''} · ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} · ${nf(c.elev)} m</div>
+    <div class="grid2"><div><span>Catchment area</span><b>${nf(c.area / 1e6, c.area < 1e8 ? 1 : 0)} km²</b></div><div><span>Mean elevation</span><b>${nf(c.mean)} m</b></div>
+      <div><span>Area above 3,000 m</span><b>${nf(100 * c.a3 / c.area)} %</b></div><div><span>Area above 5,000 m</span><b>${nf(100 * c.a5 / c.area)} %</b></div>
+      <div><span>Highest point</span><b>${nf(c.max)} m</b></div><div><span>Relief</span><b>${nf(c.max - c.min)} m</b></div></div>
+    ${c.incomplete ? '<div class="small" style="color:var(--warn)">The catchment is larger than the area searched, so it is cut off and the area is too small.</div>' : ''}
+    ${c.area < 1e6 ? '<div class="small" style="color:var(--warn)">Almost no water drains to this point, so it is probably not on a stream. Zoom in and click directly on the river.</div>' : ''}
+    ${c.area > 3e9 ? '<div class="small">Large basin: outlined from coarser elevation cells, so expect the area to be within about 5–10%.</div>' : ''}
+    <div class="small"><b style="color:var(--text)">${c.up.length} active licence${c.up.length === 1 ? '' : 's'} upstream</b> (licence centre inside this catchment)</div>
+    ${c.up.length ? `<div class="ov" style="max-height:140px;overflow:auto">${c.up.slice(0, 60).map(o => `<div><span style="color:${COL[o.cat]}">■</span> <a data-go="${esc(o.id)}">${esc(o.name)}</a> <span class="small">· ${esc(o.cat)} · ${esc(o.mw)} MW</span></div>`).join('')}${c.up.length > 60 ? `<div class="small">and ${c.up.length - 60} more</div>` : ''}</div>` : ''}
+    ${PA.length ? `<div class="small" style="margin-top:4px">Protected areas in the catchment: ${c.pa.length ? c.pa.map(({ a, pct }) => `${esc(a.label)} (≈ ${pct}%)`).join(', ') : 'none mapped'} <i>(OpenStreetMap, unofficial)</i></div>` : ''}`;
+  if (T.hw || T.ph || c) html += `<h4>Download</h4><div class="row">${c ? '<button class="btn" data-tdl="gj">Catchment GeoJSON</button><button class="btn" data-tdl="kml">Catchment KML</button>' : ''}<button class="btn" data-tdl="csv">Points and results CSV</button><button class="btn" data-tclear>Clear all</button></div>`;
+  html += `<div class="small" style="margin-top:14px">Elevations: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a> (SRTM-based, about 30 m cells; errors of 10–30 m are common in steep Himalayan valleys). Catchments are computed in your browser from the same data. For screening only; confirm with survey and topographic maps.</div></div>`;
+  $('pbody').innerHTML = html;
+}
+function openTool() { openPanel('Project check', '', 'tool'); $('toolb').classList.add('on'); renderTool(); }
+$('toolb').onclick = () => panelFor === 'tool' ? closePanel() : openTool();
+map.on('click', e => {
+  if (!T.mode) return;
+  const m = T.mode; setMode(null);
+  if (m === 'cp') runCatchment(e.latlng.lat, e.latlng.lng, 'Selected point');
+  else { placePoint(m, e.latlng); if (m === 'hw' && !T.ph) setMode('ph'); }
+});
+document.addEventListener('click', e => {
+  const ta = e.target.closest('[data-toolat]'); if (ta) { const r = byId[ta.dataset.toolat]; openTool(); map.closePopup(); map.fitBounds(r.poly.getBounds(), { maxZoom: 15, padding: [40, 40] }); setMode('hw'); return; }
+  const tm = e.target.closest('[data-tmode]'); if (tm) { setMode(T.mode === tm.dataset.tmode ? null : tm.dataset.tmode); return; }
+  const tc = e.target.closest('[data-tcat]'); if (tc && T.hw) { runCatchment(T.hw.lat, T.hw.lng, 'Headworks'); return; }
+  if (e.target.id === 'tsyb') { const sy = parseFloat(T.sy); if (sy > 0 && T.cat) { T.q = (sy * T.cat.area / 1e6 / 1000).toFixed(2); renderTool(); } return; }
+  if (e.target.closest('[data-tclear]')) { T.catJob = null; Object.assign(T, { hw: null, ph: null, prof: null, cat: null, err: '', busy: '' }); toolLayer.clearLayers(); hwM = phM = cpM = catPoly = profLine = null; renderTool(); return; }
+  const dl = e.target.closest('[data-tdl]'); if (dl) toolDownload(dl.dataset.tdl);
+});
+document.addEventListener('input', e => {
+  const id = e.target.id;
+  if (id === 'tsnap') { T.snap = e.target.checked; return; }
+  if (!['tq', 'teta', 'tloss', 'tsy'].includes(id)) return;
+  const v = e.target.value; if (id === 'tq') T.q = v; if (id === 'teta') T.eta = parseFloat(v) || 85; if (id === 'tloss') T.loss = parseFloat(v) || 0; if (id === 'tsy') T.sy = v;
+  const p = $('tpow'); if (p) p.innerHTML = powerText();
+});
+function toolDownload(kind) {
+  const c = T.cat, stamp = new Date().toISOString().slice(0, 10);
+  if (kind === 'csv') {
+    const H = T.hw?.elev != null && T.ph?.elev != null ? T.hw.elev - T.ph.elev : '';
+    const rows = [['item', 'latitude_wgs84', 'longitude_wgs84', 'elevation_m', 'note']];
+    if (T.hw) rows.push(['headworks', T.hw.lat.toFixed(6), T.hw.lng.toFixed(6), T.hw.elev ?? '', T.hw.river]);
+    if (T.ph) rows.push(['powerhouse', T.ph.lat.toFixed(6), T.ph.lng.toFixed(6), T.ph.elev ?? '', T.ph.river]);
+    if (H !== '') rows.push(['gross_head_m', '', '', H, T.prof?.reached ? `river length ${(T.prof.len / 1000).toFixed(2)} km` : '']);
+    if (c) rows.push(['catchment_outlet', c.lat.toFixed(6), c.lng.toFixed(6), c.elev, `area ${(c.area / 1e6).toFixed(2)} km2; mean elevation ${Math.round(c.mean)} m; above 3000 m ${Math.round(100 * c.a3 / c.area)}%`]);
+    save(`project_check_${stamp}.csv`, '\ufeff# Screening estimate from SRTM-based AWS Terrain Tiles; WGS84 (EPSG:4326)\r\n' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n'), 'text/csv');
+    return;
+  }
+  if (!c) return;
+  const coords = c.rings.map(rg => [...rg, rg[0]].map(([la, ln]) => [+ln.toFixed(6), +la.toFixed(6)]));
+  const pr = { outlet: `${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}`, area_km2: +(c.area / 1e6).toFixed(3), mean_elev_m: Math.round(c.mean), pct_above_3000m: Math.round(100 * c.a3 / c.area), river: c.river, source: 'Delineated from AWS Terrain Tiles (SRTM-based), screening only' };
+  if (kind === 'gj') save(`catchment_${stamp}.geojson`, JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: pr, geometry: coords.length === 1 ? { type: 'Polygon', coordinates: coords } : { type: 'MultiPolygon', coordinates: coords.map(r => [r]) } }] }), 'application/geo+json');
+  else save(`catchment_${stamp}.kml`, `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Catchment ${stamp}</name><Style id="c"><LineStyle><color>ff8a8a0e</color><width>2</width></LineStyle><PolyStyle><color>338a8a0e</color></PolyStyle></Style><Placemark><name>Catchment (${pr.area_km2} km²)</name><styleUrl>#c</styleUrl><ExtendedData>${Object.entries(pr).map(([k, v]) => `<Data name="${k}"><value>${esc(v)}</value></Data>`).join('')}</ExtendedData><MultiGeometry>${coords.map(r => `<Polygon><outerBoundaryIs><LinearRing><coordinates>${r.map(p => p.join(',')).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon>`).join('')}</MultiGeometry></Placemark></Document></kml>`, 'application/vnd.google-earth.kml+xml');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && T.mode) setMode(null); });
+document.addEventListener('change', e => {   // typed elevation (survey / topo map) replaces the DEM value
+  const k = e.target.dataset?.elev; if (!k || !T[k]) return;
+  const v = parseFloat(e.target.value);
+  if (isFinite(v)) { T[k].elev = Math.round(v); T[k].manual = T[k].elev !== T[k].dem; } else { T[k].elev = T[k].dem; T[k].manual = false; }
+  renderTool();
 });
 
 // ---------- Export ----------

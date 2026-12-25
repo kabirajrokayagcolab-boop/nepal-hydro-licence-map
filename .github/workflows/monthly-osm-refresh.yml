@@ -1,0 +1,37 @@
+# Refreshes the unofficial OpenStreetMap reference layers (rivers, grid, protected areas) once a month.
+name: Monthly OpenStreetMap refresh
+
+on:
+  schedule:
+    - cron: '30 2 1 * *'   # 1st of each month, 08:15 Nepal time
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download OpenStreetMap layers
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File fetch_osm.ps1
+
+      - name: Commit updated layers
+        shell: powershell
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/grid.js data/rivers.js data/protected.js
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host 'No changes'; exit 0 }
+          git commit -m "Monthly OpenStreetMap refresh"
+          git pull --rebase
+          git push
